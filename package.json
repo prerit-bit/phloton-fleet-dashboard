@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "sync": "tsx scripts/run-sync.ts",
-    "sync:snapshots": "tsx scripts/run-snapshots.ts"
+    "sync:snapshots": "tsx scripts/run-snapshots.ts",
+    "discover": "tsx scripts/run-discover.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.3",

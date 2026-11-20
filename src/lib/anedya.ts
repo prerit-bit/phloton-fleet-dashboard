@@ -18,7 +18,7 @@ function getApiKey(): string {
   return process.env.ANEDYA_API_KEY || process.env.NEXT_PUBLIC_ANEDYA_API_KEY || "";
 }
 
-function getNodesConfig(): Record<string, string> {
+export function getNodesConfig(): Record<string, string> {
   try {
     return JSON.parse(process.env.NEXT_PUBLIC_NODES_ID || "{}");
   } catch {
@@ -73,7 +73,7 @@ export interface HistoricalPoint {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function apiPost(endpoint: string, body: object): Promise<any> {
+export async function apiPost(endpoint: string, body: object): Promise<any> {
   // Retry transient failures (network "fetch failed", 429, 5xx) — but
   // cheaply. During a full Anedya endpoint outage every call 500s; heavy
   // retry/backoff × ~150 calls made the snapshot job crawl and starve.

@@ -88,8 +88,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "bad params" }, { status: 400 });
   }
   const variable = getAllVariables().find((v) => v.key === key);
-  const nodeId = getNodeId(unit);
-  if (!variable || !nodeId) {
+  if (!variable) {
     return NextResponse.json({ error: "unknown unit or variable" }, { status: 404 });
   }
 
@@ -101,11 +100,17 @@ export async function GET(req: NextRequest) {
   }
   const { data: owned } = await supabase
     .from("unit_snapshots")
-    .select("unit_number")
+    .select("unit_number, node_id")
     .eq("unit_number", unit)
     .maybeSingle();
   if (!owned) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
+  }
+  // node_id comes from the snapshot row the sync wrote, so auto-discovered
+  // units (not in NEXT_PUBLIC_NODES_ID) chart too. Env map is the fallback.
+  const nodeId: string = (owned as any).node_id || getNodeId(unit);
+  if (!nodeId) {
+    return NextResponse.json({ error: "unknown unit or variable" }, { status: 404 });
   }
 
   // ── cached? ────────────────────────────────────────────────────────────
