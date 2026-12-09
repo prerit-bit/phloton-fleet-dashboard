@@ -224,7 +224,8 @@ export async function getAggregatedData(
   variableIdentifier: string,
   fromTime: number,
   toTime: number,
-  intervalMins: number = 10
+  intervalMins: number = 10,
+  compute: "avg" | "max" | "min" = "avg"
 ): Promise<HistoricalPoint[]> {
   // Try with millisecond timestamps first
   const fromMs = fromTime * 1000;
@@ -235,7 +236,7 @@ export async function getAggregatedData(
     from: fromMs,
     to: toMs,
     config: {
-      aggregation: { compute: "avg", forEachNode: true },
+      aggregation: { compute, forEachNode: true },
       interval: { measure: "minute", interval: intervalMins },
       responseOptions: { timezone: "UTC" },
       filter: { nodes: [nodeId], type: "include" },
@@ -249,7 +250,7 @@ export async function getAggregatedData(
       from: fromTime,
       to: toTime,
       config: {
-        aggregation: { compute: "avg", forEachNode: true },
+        aggregation: { compute, forEachNode: true },
         interval: { measure: "minute", interval: intervalMins },
         responseOptions: { timezone: "UTC" },
         filter: { nodes: [nodeId], type: "include" },
