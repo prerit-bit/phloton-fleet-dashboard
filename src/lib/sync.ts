@@ -13,9 +13,8 @@ import { supabaseAdmin } from "./supabase";
 
 // Non-null ref — runSync() guards with a null check before any calls
 const supabase = supabaseAdmin!;
+import { discoverUnits, loadActiveUnits } from "./units";
 import {
-  getUnitNumbers,
-  getNodeId,
   getAllVariables,
   getDeviceStatus,
   getLatestData,
@@ -136,6 +135,29 @@ async function runPool<T>(
   await Promise.all(lanes);
 }
 
+// ─── New-unit ops ping ───────────────────────────────────────────────────────
+
+async function notifyNewUnits(added: { unitNumber: number; nodeId: string; name: string | null }[]) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  const chat = process.env.OPS_TELEGRAM_CHAT_ID;
+  if (!token || !chat) return;
+  const lines = added.map((a) => `• Unit ${a.unitNumber}${a.name ? ` — ${a.name}` : ""} (${a.nodeId})`);
+  try {
+    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chat,
+        text:
+          `🆕 ${added.length} new Phloton unit(s) detected in Anedya:\n${lines.join("\n")}\n` +
+          `Visible to admins now; assign an owner in device_owners to show it to a customer.`,
+      }),
+    });
+  } catch {
+    // ping must never break the sync
+  }
+}
+
 // ─── Main sync orchestrator ──────────────────────────────────────────────────
 
 export async function runSync(
@@ -164,12 +186,27 @@ export async function runSync(
     .single();
   const logId = logRow?.id;
 
-  const unitNumbers = getUnitNumbers();
+  // Full runs first poll Anedya for new nodes and register them in the
+  // `units` table, so a freshly created node is synced in the same run.
+  if (!snapshotOnly) {
+    try {
+      const d = await discoverUnits();
+      console.log(`[Sync] Discovery: ${d.listed} nodes in Anedya, ${d.added.length} new`);
+      if (d.added.length) await notifyNewUnits(d.added);
+    } catch (err: any) {
+      // Registry is additive; a failed poll just means no new units this run.
+      console.error(`[Sync] Unit discovery failed (non-fatal): ${err.message}`);
+    }
+  }
+
+  const units = await loadActiveUnits();
+  const unitNumbers = units.map((u) => u.unitNumber);
+  const nodeIdOf = new Map(units.map((u) => [u.unitNumber, u.nodeId]));
   console.log(`[Sync] Snapshot refresh for ${unitNumbers.length} units`);
   const UNIT_CC = Math.max(1, Number(process.env.SYNC_UNIT_CONCURRENCY ?? 5));
 
   await runPool(unitNumbers, UNIT_CC, async (unitNum) => {
-    const nodeId = getNodeId(unitNum);
+    const nodeId = nodeIdOf.get(unitNum);
     if (!nodeId) return;
 
     try {

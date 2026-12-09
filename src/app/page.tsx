@@ -7,6 +7,7 @@ import type { UnitSnapshot } from "@/lib/anedya";
 import { getFleetSnapshotFromSupabase } from "@/lib/supabase-data";
 import UnitCard from "@/components/UnitCard";
 import FleetStats from "@/components/FleetStats";
+import UnassignedUnits from "@/components/UnassignedUnits";
 import { downloadFile } from "@/lib/export";
 
 // Leaflet must be loaded client-side only
@@ -144,6 +145,9 @@ export default function DashboardPage() {
 
       {/* Stats row */}
       <FleetStats units={units} />
+
+      {/* Admin-only: newly discovered units with no owner */}
+      <UnassignedUnits refreshKey={lastRefresh?.getTime()} />
 
       {/* Map */}
       <div>

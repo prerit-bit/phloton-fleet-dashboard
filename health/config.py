@@ -38,12 +38,41 @@ def _get(*names: str) -> str:
 
 
 API_KEY = _get("ANEDYA_API_KEY", "NEXT_PUBLIC_ANEDYA_API_KEY")
-NODES = {
-    int(k.replace("node_", "")): v
-    for k, v in json.loads(_get("NEXT_PUBLIC_NODES_ID")).items()
-}
 SUPABASE_URL = _get("NEXT_PUBLIC_SUPABASE_URL")
 SUPABASE_SERVICE_KEY = _get("SUPABASE_SERVICE_ROLE_KEY")
+
+
+def _env_nodes() -> dict:
+    try:
+        raw = _get("NEXT_PUBLIC_NODES_ID")
+    except KeyError:
+        return {}
+    return {int(k.replace("node_", "")): v for k, v in json.loads(raw).items()}
+
+
+def _registry_nodes() -> dict:
+    """Active units from the Supabase `units` table (auto-discovered from
+    Anedya by the sync job). Empty dict if the table is missing/unreachable."""
+    import requests
+
+    try:
+        r = requests.get(
+            f"{SUPABASE_URL}/rest/v1/units",
+            params={"select": "unit_number,node_id", "active": "eq.true"},
+            headers={"apikey": SUPABASE_SERVICE_KEY,
+                     "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}"},
+            timeout=20,
+        )
+        r.raise_for_status()
+        return {int(row["unit_number"]): row["node_id"] for row in r.json()}
+    except Exception as e:  # noqa: BLE001 — fall back to the env secret
+        print(f"units registry unavailable ({e}); using NEXT_PUBLIC_NODES_ID", flush=True)
+        return {}
+
+
+NODES = _registry_nodes() or _env_nodes()
+if not NODES:
+    raise KeyError("no units: units table empty and NEXT_PUBLIC_NODES_ID unset")
 
 RAW_VARS = {
     "TECdutycycle": "duty",
