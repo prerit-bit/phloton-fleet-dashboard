@@ -2,11 +2,15 @@
  * Binary "event" variables (lid open/closed, charger connected/disconnected)
  * drawn as shaded bands on the unit charts.
  *
- * Config: NEXT_PUBLIC_EVENT_VARIABLES, JSON keyed by event kind. Each value is
- * either the Anedya variable identifier, or an object:
- *   {"lid":"LIDSTATUS","charger":{"identifier":"CHGSTATUS","invert":true}}
- * `invert` flips the polarity when the firmware reports 0 = open/connected.
- * Unconfigured kinds are simply not drawn.
+ * Anedya variables (from POST /variables/list, 2026-12-10):
+ *   LID_STATUS      "LID OPEN"        1 = open,      0 = closed
+ *   CHARGER_DETECT  "CHARGER DETECT"  1 = plugged in, 0 = not
+ * Both are sampled every ~5 s, and only on newer firmware; older units
+ * return no data and simply get no markers.
+ *
+ * Optional override: NEXT_PUBLIC_EVENT_VARIABLES, JSON keyed by kind; each
+ * value is an identifier or {"identifier": "...", "invert": true}. Set a kind
+ * to "" to disable it.
  */
 
 export type EventKind = "lid" | "charger";
@@ -33,9 +37,9 @@ export interface EventSeries {
   transitions: { t: number; on: boolean }[];
 }
 
-const DEFAULTS: Record<EventKind, Omit<EventVariable, "identifier" | "invert" | "kind">> = {
-  lid: { label: "Lid", onLabel: "open", offLabel: "closed", color: "#F59E0B" },
-  charger: { label: "Charger", onLabel: "connected", offLabel: "disconnected", color: "#6366F1" },
+const DEFAULTS: Record<EventKind, Omit<EventVariable, "invert" | "kind">> = {
+  lid: { identifier: "LID_STATUS", label: "Lid", onLabel: "open", offLabel: "closed", color: "#F59E0B" },
+  charger: { identifier: "CHARGER_DETECT", label: "Charger", onLabel: "connected", offLabel: "disconnected", color: "#6366F1" },
 };
 
 export function getEventVariables(): EventVariable[] {
@@ -43,15 +47,19 @@ export function getEventVariables(): EventVariable[] {
   try {
     raw = JSON.parse(process.env.NEXT_PUBLIC_EVENT_VARIABLES || "{}");
   } catch {
-    return [];
+    raw = {};
   }
   const out: EventVariable[] = [];
   for (const kind of Object.keys(DEFAULTS) as EventKind[]) {
     const v = raw[kind];
     const identifier =
-      typeof v === "string" ? v : typeof (v as any)?.identifier === "string" ? (v as any).identifier : "";
+      v === undefined
+        ? DEFAULTS[kind].identifier
+        : typeof v === "string"
+          ? v
+          : typeof (v as any)?.identifier === "string" ? (v as any).identifier : "";
     if (!identifier) continue;
-    out.push({ kind, identifier, invert: !!(v as any)?.invert, ...DEFAULTS[kind] });
+    out.push({ kind, ...DEFAULTS[kind], identifier, invert: !!(v as any)?.invert });
   }
   return out;
 }

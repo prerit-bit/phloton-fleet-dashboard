@@ -2,24 +2,25 @@
  * Lid / charger event bands for the unit charts.
  *
  * Request:  GET /api/events?unit=21&from=<s>&to=<s>
- * Response: { series: EventSeries[] }  (empty when NEXT_PUBLIC_EVENT_VARIABLES
- *           is unset — the charts then render exactly as before)
+ * Response: { series: EventSeries[] }  (bands empty for units whose firmware
+ *           doesn't report lid/charger — charts then render as before)
  *
  * Auth/authz mirror /api/telemetry: caller's Supabase JWT, ownership via RLS
- * on unit_snapshots. Windows up to 7 days use raw samples (exact edges);
- * longer windows use 10-min max buckets, so a band means "open/connected at
- * some point in that 10 minutes".
+ * on unit_snapshots. The signals are sampled every ~5 s, so windows up to 6 h
+ * use raw samples (≤ ~4.3k points, exact edges); longer windows use max
+ * buckets sized for ~2k buckets (1 min at 24 h, 5 min at 7 d), so a band
+ * means "open/connected at some point in that bucket".
  */
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { getNodeId, getHistoricalDataPaginated, getAggregatedData } from "@/lib/anedya";
+import { getNodeId, getHistoricalData, getAggregatedData } from "@/lib/anedya";
 import { getEventVariables, toIntervals, type EventSeries } from "@/lib/events";
 
 export const dynamic = "force-dynamic";
 
-const RAW_MAX_RANGE_S = 7 * 86400;
-const AGG_MINS = 10;
+const RAW_MAX_RANGE_S = 6 * 3600;
+const TARGET_BUCKETS = 2000;
 const LIVE_TTL_MS = 60_000;
 const PAST_TTL_MS = 6 * 3600_000;
 const cache = new Map<string, { at: number; ttl: number; body: string }>();
@@ -70,17 +71,17 @@ export async function GET(req: NextRequest) {
   }
 
   const useRaw = to - from <= RAW_MAX_RANGE_S;
+  const AGG_MINS = Math.max(1, Math.ceil((to - from) / 60 / TARGET_BUCKETS));
   let series: EventSeries[];
   try {
     series = await Promise.all(
       vars.map(async (v) => {
         const pts = useRaw
-          ? await getHistoricalDataPaginated(nodeId, v.identifier, from, to)
+          ? await getHistoricalData(nodeId, v.identifier, from, to)
           : await getAggregatedData(nodeId, v.identifier, from, to, AGG_MINS, v.invert ? "min" : "max");
         const samples = pts.map((x) => ({ ts: new Date(x.datetime).getTime(), value: Number(x.value) }));
-        // Raw: a >30 min silence means the unit was offline. Aggregated: allow
-        // one missing bucket before treating it as a gap.
-        const maxGapMs = useRaw ? 30 * 60_000 : 2 * AGG_MINS * 60_000;
+        // A silence of >10 min (raw) or >2 buckets means the unit was offline.
+        const maxGapMs = useRaw ? 10 * 60_000 : Math.max(10, 2 * AGG_MINS) * 60_000;
         const { intervals, transitions } = toIntervals(samples, v.invert, maxGapMs);
         // Aggregated buckets are stamped at bucket start: extend the last
         // bucket of each band to its end so short events stay visible.
