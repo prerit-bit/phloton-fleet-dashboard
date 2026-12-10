@@ -15,6 +15,7 @@ import {
 import { fetchAllHistoryViaApi } from "@/lib/telemetry-client";
 import { buildCsvFromHistory, downloadFile, generateUnitReport } from "@/lib/export";
 import { sanitizeChartPoints } from "@/lib/sensor-bounds";
+import type { EventKind, EventSeries } from "@/lib/events";
 import {
   XAxis,
   YAxis,
@@ -24,6 +25,7 @@ import {
   Area,
   AreaChart,
   ReferenceLine,
+  ReferenceArea,
 } from "recharts";
 
 const REFRESH_INTERVAL = 30_000;
@@ -97,7 +99,14 @@ function formatTooltipTime(iso: string): string {
 
 // ─── Variable chart component ─────────────────────────────────────────────────
 
-function VariableChart({ name, data, timeRange, color, unitLabel, refLines, fromMs, toMs }: {
+function eventStateAt(series: EventSeries[], ts: number) {
+  return series.map((s) => ({
+    s,
+    on: s.intervals.some(([a, b]) => ts >= a && ts <= b),
+  }));
+}
+
+function VariableChart({ name, data, timeRange, color, unitLabel, refLines, fromMs, toMs, events = [] }: {
   name: string;
   data: { ts: number; fullTime: string; value: number; band?: [number, number] | null }[];
   timeRange: TimeRange;
@@ -106,7 +115,11 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
   refLines?: { y: number; label: string; color: string }[];
   fromMs: number;
   toMs: number;
+  events?: EventSeries[];
 }) {
+  // Bands narrower than ~0.4% of the window would be sub-pixel; widen them
+  // around their midpoint so a 20-second lid opening is still visible.
+  const minW = (toMs - fromMs) * 0.004;
   // Render the min/max envelope only if at least one point carries it
   // (i.e. aggregated buckets — raw data has no band).
   const showBand = data.some((d) => Array.isArray(d.band));
@@ -158,11 +171,38 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
                       {typeof d?.value === "number" ? d.value.toFixed(2) : "--"}
                       {unitLabel && <span className="ml-1 text-xs font-normal text-navy-200">{unitLabel}</span>}
                     </p>
+                    {events.length > 0 && typeof d?.ts === "number" && (
+                      <div className="mt-1 flex flex-wrap gap-x-3 text-[10px]">
+                        {eventStateAt(events, d.ts).map(({ s, on }) => (
+                          <span key={s.kind} style={{ color: on ? s.color : "#9CA3AF" }}>
+                            {s.label} {on ? s.onLabel : s.offLabel}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               }}
               cursor={{ stroke: color, strokeWidth: 1, strokeDasharray: "4 4" }}
             />
+            {events.flatMap((ev) =>
+              ev.intervals.map(([a, b], i) => {
+                const pad = b - a < minW ? (minW - (b - a)) / 2 : 0;
+                return (
+                  <ReferenceArea key={`${ev.kind}-a${i}`}
+                    x1={Math.max(fromMs, a - pad)} x2={Math.min(toMs, b + pad)}
+                    fill={ev.color} fillOpacity={0.13} stroke="none" ifOverflow="hidden" />
+                );
+              })
+            )}
+            {events.flatMap((ev) =>
+              // Edge markers only when they won't turn into a solid wall.
+              ev.transitions.length > 60 ? [] :
+              ev.transitions.map((tr, i) => (
+                <ReferenceLine key={`${ev.kind}-t${i}`} x={tr.t} stroke={ev.color}
+                  strokeWidth={1} strokeDasharray={tr.on ? undefined : "3 3"} ifOverflow="hidden" />
+              ))
+            )}
             {refLines?.map((rl, i) => (
               <ReferenceLine key={i} y={rl.y} stroke={rl.color} strokeDasharray="6 3" strokeWidth={1}
                 label={{ value: rl.label, position: "left", fontSize: 9, fill: rl.color }} />
@@ -248,6 +288,8 @@ export default function UnitDetailPage() {
   const [chartLoading, setChartLoading] = useState(false);
   const [loadingProgress, setLoadingProgress] = useState("");
   const [showVarPicker, setShowVarPicker] = useState(false);
+  const [eventSeries, setEventSeries] = useState<EventSeries[]>([]);
+  const [hiddenEvents, setHiddenEvents] = useState<EventKind[]>([]);
 
   // Fetch unit snapshot from Supabase only. RLS returns nothing for a unit
   // the signed-in user does not own — that is the per-user ownership guard.
@@ -287,6 +329,12 @@ export default function UnitDetailPage() {
             ? "5min"
             : "hourly";
 
+      // Lid / charger bands — fetched alongside, never blocks the charts.
+      const eventsP = fetch(`/api/events?unit=${unitNumber}&from=${fromTime}&to=${now}`)
+        .then((r) => (r.ok ? r.json() : { series: [] }))
+        .then((j) => (j.series ?? []) as EventSeries[])
+        .catch(() => [] as EventSeries[]);
+
       // Parallel fetch — was sequential per-variable, multiplying latency.
       const results = await Promise.all(
         selectedVars.map(async (varName) => {
@@ -323,6 +371,7 @@ export default function UnitDetailPage() {
       const newData: Record<string, ChartPoint[]> = {};
       for (const r of results) newData[r.name] = r.data;
       setVarData(newData);
+      setEventSeries(await eventsP);
     } catch (err) {
       console.error("Failed to fetch chart data:", err);
     } finally {
@@ -555,6 +604,30 @@ export default function UnitDetailPage() {
         </div>
       )}
 
+      {/* Lid / charger legend + toggles */}
+      {!chartLoading && eventSeries.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="text-navy-200">Markers:</span>
+          {eventSeries.map((ev) => {
+            const hidden = hiddenEvents.includes(ev.kind);
+            return (
+              <button key={ev.kind}
+                onClick={() => setHiddenEvents((h) => (hidden ? h.filter((k) => k !== ev.kind) : [...h, ev.kind]))}
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium transition ${
+                  hidden ? "border-navy-100 bg-navy-50 text-navy-200" : "border-navy-100 bg-white text-navy-800 shadow-sm"
+                }`}>
+                <span className="inline-block h-3 w-4 rounded-sm"
+                  style={{ background: hidden ? "#E5E7EB" : ev.color, opacity: hidden ? 1 : 0.35 }} />
+                {ev.label} {ev.onLabel}
+                <span className="text-navy-200">
+                  ({ev.transitions.filter((t) => t.on).length}×)
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Charts grid */}
       {!chartLoading && (
         <div className={`grid gap-4 ${selectedVars.length === 1 ? "" : "lg:grid-cols-2"}`}>
@@ -583,6 +656,7 @@ export default function UnitDetailPage() {
                 refLines={VAR_REFLINES[varName]}
                 fromMs={(Math.floor(Date.now() / 1000) - RANGE_SECONDS[timeRange]) * 1000}
                 toMs={Date.now()}
+                events={eventSeries.filter((e) => !hiddenEvents.includes(e.kind))}
               />
             );
           })}
