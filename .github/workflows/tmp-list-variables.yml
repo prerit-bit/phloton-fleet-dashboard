@@ -36,16 +36,23 @@ jobs:
           const rows = all.map(v => ({ name: v.name, variable: v.variable ?? v.identifier, type: v.type ?? v.variableType, desc: v.desc }));
           for (const v of rows) console.log("VAR", JSON.stringify(v));
           if (all[0]) console.log("FIELDS", Object.keys(all[0]));
-          const nodes = Object.values(JSON.parse(process.env.NODES || "{}")).slice(0, 5);
+          const envMap = JSON.parse(process.env.NODES || "{}");
+          const unitOf = Object.fromEntries(Object.entries(envMap).map(([k, v]) => [v, k.replace("node_", "unit ")]));
+          const nl = await post("/node/list", { limit: 1000, offset: 0 });
+          const nodeIds = [...new Set([...(nl.nodes ?? []).map(n => typeof n === "string" ? n : n.nodeId), ...Object.values(envMap)])];
+          console.log("NODES total", nodeIds.length);
           const now = Math.floor(Date.now() / 1000);
-          for (const v of rows.filter(v => /lid|charg|chg|door|plug/i.test(`${v.name} ${v.variable}`))) {
-            for (const [i, n] of nodes.entries()) {
-              const d = await post("/data/getData", { variable: v.variable, nodes: [n], from: now - 7 * 86400, to: now, limit: 2000, order: "desc" });
+          for (const v of ["LID_STATUS", "CHARGER_DETECT"]) {
+            const lat = await post("/data/latest", { nodes: nodeIds, variable: v });
+            const hits = Object.entries(lat.data ?? {}).map(([n, x]) => `${unitOf[n] ?? "new-unit"}=${x.value}@${new Date(x.timestamp * 1000).toISOString()}`);
+            console.log("LATEST", v, "nodes_with_data", hits.length, hits.join(" | ").slice(0, 1500));
+            for (const [n] of Object.entries(lat.data ?? {}).slice(0, 2)) {
+              const d = await post("/data/getData", { variable: v, nodes: [n], from: now - 7 * 86400, to: now, limit: 5000, order: "asc" });
               const pts = Object.values(d.data ?? {}).flat();
               const vals = {}; for (const p of pts) vals[p.value] = (vals[p.value] ?? 0) + 1;
-              const ts = pts.map(p => p.timestamp).sort();
-              const gaps = ts.slice(1).map((t, k) => t - ts[k]); gaps.sort((a, b) => a - b);
-              console.log("SAMPLE", v.variable, `node#${i}`, "points", pts.length, "values", JSON.stringify(vals).slice(0, 200), "median_gap_s", gaps[Math.floor(gaps.length / 2)] ?? null);
+              const gaps = pts.slice(1).map((p, k) => p.timestamp - pts[k].timestamp).sort((a, b) => a - b);
+              let changes = 0; for (let k = 1; k < pts.length; k++) if (pts[k].value !== pts[k - 1].value) changes++;
+              console.log("SAMPLE", v, unitOf[n] ?? "new-unit", "points7d", pts.length, "values", JSON.stringify(vals), "median_gap_s", gaps[Math.floor(gaps.length / 2)] ?? null, "changes", changes);
             }
           }
           JS
