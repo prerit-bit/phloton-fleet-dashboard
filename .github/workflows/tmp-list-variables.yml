@@ -38,12 +38,17 @@ jobs:
           if (all[0]) console.log("FIELDS", Object.keys(all[0]));
           const envMap = JSON.parse(process.env.NODES || "{}");
           const unitOf = Object.fromEntries(Object.entries(envMap).map(([k, v]) => [v, k.replace("node_", "unit ")]));
-          const nl = await post("/node/list", { limit: 1000, offset: 0 });
+          const nl = await post("/node/list", { limit: 1000, offset: 0, order: "asc" });
           const nodeIds = [...new Set([...(nl.nodes ?? []).map(n => typeof n === "string" ? n : n.nodeId), ...Object.values(envMap)])];
-          console.log("NODES total", nodeIds.length);
+          console.log("NODES total", nodeIds.length, "nodelist errcode", nl.errcode, nl.reasonCode, "listed", (nl.nodes ?? []).length);
           const now = Math.floor(Date.now() / 1000);
           for (const v of ["LID_STATUS", "CHARGER_DETECT"]) {
-            const lat = await post("/data/latest", { nodes: nodeIds, variable: v });
+            const latData = {};
+            for (const n of nodeIds) {
+              const one = await post("/data/latest", { nodes: [n], variable: v });
+              if (one.data?.[n]) latData[n] = one.data[n];
+            }
+            const lat = { data: latData };
             const hits = Object.entries(lat.data ?? {}).map(([n, x]) => `${unitOf[n] ?? "new-unit"}=${x.value}@${new Date(x.timestamp * 1000).toISOString()}`);
             console.log("LATEST", v, "nodes_with_data", hits.length, hits.join(" | ").slice(0, 1500));
             for (const [n] of Object.entries(lat.data ?? {}).slice(0, 2)) {
