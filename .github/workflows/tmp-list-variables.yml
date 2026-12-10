@@ -22,12 +22,20 @@ jobs:
           cat > list.mjs <<'JS'
           const H = { "Content-Type": "application/json", Authorization: `Bearer ${process.env.KEY}` };
           const post = async (p, b) => (await fetch(`https://api.anedya.io/v1${p}`, { method: "POST", headers: H, body: JSON.stringify(b) })).json();
-          const r = await post("/variables/list", { limit: 100, offset: 0 });
+          let r;
+          for (const body of [{}, { limit: 100, offset: 0 }, { limit: 100, page: 1 }, { pageSize: 100, pageNumber: 1 }]) {
+            r = await post("/variables/list", body);
+            console.log("BODY", JSON.stringify(body), "keys", Object.keys(r), "head", JSON.stringify(r).slice(0, 300));
+            const a = r.variables ?? r.data;
+            if (Array.isArray(a) && a.length) break;
+          }
           const vars = r.variables ?? r.data ?? [];
           console.log("errcode", r.errcode, "count", Array.isArray(vars) ? vars.length : typeof vars);
           if (!Array.isArray(vars)) console.log("top-level keys:", Object.keys(r), JSON.stringify(r).slice(0, 400));
-          const rows = (Array.isArray(vars) ? vars : []).map(v => ({ name: v.name, variable: v.variable ?? v.identifier, type: v.type ?? v.variableType, desc: v.description }));
+          const all = Array.isArray(vars) ? vars : [];
+          const rows = all.map(v => ({ name: v.name, variable: v.variable ?? v.identifier, type: v.type ?? v.variableType, desc: v.description }));
           for (const v of rows) console.log("VAR", JSON.stringify(v));
+          if (all[0]) console.log("FIELDS", Object.keys(all[0]));
           const nodes = Object.values(JSON.parse(process.env.NODES || "{}")).slice(0, 5);
           const now = Math.floor(Date.now() / 1000);
           for (const v of rows.filter(v => /lid|charg|chg|door|plug/i.test(`${v.name} ${v.variable}`))) {
