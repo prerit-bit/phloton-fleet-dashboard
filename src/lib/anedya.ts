@@ -128,7 +128,7 @@ export async function getDeviceStatus(nodeId: string): Promise<boolean | null> {
 
 // ─── Latest Data ───────────────────────────────────────────────────────────
 
-export async function getLatestData(
+async function getLatestDataOne(
   nodeId: string,
   variableIdentifier: string
 ): Promise<LatestDataResult> {
@@ -150,7 +150,7 @@ export async function getLatestData(
 
 // ─── Historical Data ───────────────────────────────────────────────────────
 
-export async function getHistoricalData(
+async function getHistoricalDataOne(
   nodeId: string,
   variableIdentifier: string,
   fromTime: number,
@@ -219,7 +219,7 @@ export async function getHistoricalDataPaginated(
  * Tries millisecond timestamps first (which the API may require for long ranges),
  * then falls back to seconds if that returns no data.
  */
-export async function getAggregatedData(
+async function getAggregatedDataOne(
   nodeId: string,
   variableIdentifier: string,
   fromTime: number,
@@ -398,4 +398,59 @@ export async function getAllHistoricalData(
     }
   }
   return map;
+}
+
+// ─── Firmware identifier aliases ───────────────────────────────────────────
+
+/**
+ * Newer firmware (first seen on unit 36, 2026-12-11) publishes some readings
+ * under new identifiers. The env config keeps the old names, so each read
+ * falls back to the alias when the old name has no data for that node.
+ */
+const IDENTIFIER_ALIASES: Record<string, string[]> = {
+  BATTVOLT: ["BAttery-Voltage"],
+  BATTERYCURRENT: ["Battery-Current"],
+  ColdSinkTemp: ["Cold-Sink-temperature"],
+  tecCurrent: ["TEC-Current"],
+};
+
+export function identifierCandidates(identifier: string): string[] {
+  return [identifier, ...(IDENTIFIER_ALIASES[identifier] ?? [])];
+}
+
+export async function getLatestData(nodeId: string, variableIdentifier: string): Promise<LatestDataResult> {
+  let r: LatestDataResult = { isSuccess: false, data: null, timestamp: null };
+  for (const id of identifierCandidates(variableIdentifier)) {
+    r = await getLatestDataOne(nodeId, id);
+    if (r.isSuccess) return r;
+  }
+  return r;
+}
+
+export async function getHistoricalData(
+  nodeId: string,
+  variableIdentifier: string,
+  fromTime: number,
+  toTime: number
+): Promise<HistoricalPoint[]> {
+  for (const id of identifierCandidates(variableIdentifier)) {
+    const pts = await getHistoricalDataOne(nodeId, id, fromTime, toTime);
+    if (pts.length) return pts;
+  }
+  return [];
+}
+
+export async function getAggregatedData(
+  nodeId: string,
+  variableIdentifier: string,
+  fromTime: number,
+  toTime: number,
+  intervalMins: number = 10,
+  compute: "avg" | "max" | "min" = "avg"
+): Promise<HistoricalPoint[]> {
+  for (const id of identifierCandidates(variableIdentifier)) {
+    const pts = await getAggregatedDataOne(nodeId, id, fromTime, toTime, intervalMins, compute);
+    if (pts.length) return pts;
+  }
+  return [];
 }
