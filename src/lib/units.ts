@@ -34,6 +34,8 @@ interface UnitRow {
 export interface DiscoveryResult {
   listed: number;
   added: { unitNumber: number; nodeId: string; name: string | null }[];
+  /** Listed in Anedya but no unit number in name or tags: not registered. */
+  unidentified: string[];
   deactivated: number[];
   reactivated: number[];
   skippedDeactivation?: string;
@@ -98,6 +100,20 @@ function numberFromName(name: string | null | undefined): number | null {
 }
 
 /**
+ * Unit number from Anedya node tags. Nodes have no names; the provisioning
+ * convention is a tag whose key is the unit, e.g. {key:"unit-30", value:"unit30ota"},
+ * {key:"unit13", value:"13"}, {key:"UNIT21", value:"21"}.
+ */
+export function numberFromTags(tags: unknown): number | null {
+  if (!Array.isArray(tags)) return null;
+  for (const t of tags) {
+    const m = String((t as any)?.key ?? "").trim().match(/^unit[-_ ]?(\d{1,4})$/i);
+    if (m && parseInt(m[1]) >= 1) return parseInt(m[1]);
+  }
+  return null;
+}
+
+/**
  * Poll Anedya, upsert every node into `units`, number new ones.
  * Safe to run every few minutes: one list call, plus one details call
  * only when a never-seen node appears.
@@ -111,7 +127,7 @@ export async function discoverUnits(): Promise<DiscoveryResult> {
   const rows = new Map<string, UnitRow>((existing ?? []).map((r: UnitRow) => [r.node_id, r]));
   const taken = new Set<number>((existing ?? []).map((r: UnitRow) => r.unit_number));
   const now = new Date().toISOString();
-  const result: DiscoveryResult = { listed: 0, added: [], deactivated: [], reactivated: [] };
+  const result: DiscoveryResult = { listed: 0, added: [], unidentified: [], deactivated: [], reactivated: [] };
 
   // 1. Seed from the env secret so existing unit numbers never change.
   const seed: UnitRow[] = [];
@@ -135,16 +151,36 @@ export async function discoverUnits(): Promise<DiscoveryResult> {
   const listedSet = new Set(listed);
 
   // 3. New nodes → details → unit number → insert.
+  //    A node must identify its unit (name ending in a number, or a
+  //    "unit-N" tag). Anedya also holds nodes that are not units (e.g. a
+  //    spare node created during provisioning that never sent data);
+  //    numbering those sequentially shifted every later unit by one, so
+  //    they are skipped and logged instead.
   const fresh = listed.filter((id) => !rows.has(id));
   if (fresh.length) {
     const details = await nodeDetails(fresh);
     let next = Math.max(0, ...Array.from(taken)) + 1;
     const inserts: UnitRow[] = [];
-    for (const id of fresh) {
-      const d = details[id] ?? {};
+    const identified = fresh
+      .map((id) => {
+        const d = details[id] ?? {};
+        return { id, d, want: numberFromName(d.nodeName) ?? numberFromTags(d.tags) };
+      })
+      .filter((x) => {
+        if (x.want !== null) return true;
+        result.unidentified.push(x.id);
+        return false;
+      })
+      // Claim exact numbers first so a clash only bumps the duplicate.
+      .sort((a, b) => (a.want ?? 0) - (b.want ?? 0));
+    if (result.unidentified.length) {
+      console.warn(`[Units] Skipped ${result.unidentified.length} node(s) with no unit name/tag: ${result.unidentified.join(", ")}`);
+    }
+    for (const { id, d, want } of identified) {
       const name: string | null = d.nodeName || null;
-      let num = numberFromName(name);
+      let num = want;
       if (num === null || taken.has(num)) {
+        console.warn(`[Units] Node ${id} claims unit ${want}, already taken; assigning next free number`);
         while (taken.has(next)) next++;
         num = next;
       }
@@ -162,9 +198,11 @@ export async function discoverUnits(): Promise<DiscoveryResult> {
       });
       result.added.push({ unitNumber: num, nodeId: id, name });
     }
-    const { error: e } = await db.from("units").insert(inserts);
-    if (e) throw new Error(`units insert failed: ${e.message}`);
-    console.log(`[Units] New units: ${result.added.map((a) => `${a.unitNumber}${a.name ? ` (${a.name})` : ""}`).join(", ")}`);
+    if (inserts.length) {
+      const { error: e } = await db.from("units").insert(inserts);
+      if (e) throw new Error(`units insert failed: ${e.message}`);
+    }
+    if (result.added.length) console.log(`[Units] New units: ${result.added.map((a) => `${a.unitNumber}${a.name ? ` (${a.name})` : ""}`).join(", ")}`);
   }
 
   // 4. Known nodes: bump last_seen, reactivate if they came back.
