@@ -191,7 +191,7 @@ export async function runSync(
   if (!snapshotOnly) {
     try {
       const d = await discoverUnits();
-      console.log(`[Sync] Discovery: ${d.listed} nodes in Anedya, ${d.added.length} new`);
+      console.log(`[Sync] Discovery: ${d.listed} nodes in Anedya, ${d.added.length} new, ${d.unidentified.length} skipped (no unit tag)`);
       if (d.added.length) await notifyNewUnits(d.added);
     } catch (err: any) {
       // Registry is additive; a failed poll just means no new units this run.

@@ -6,7 +6,9 @@
 --
 -- Replaces the static NEXT_PUBLIC_NODES_ID secret as the list of units.
 -- The full sync job (npm run sync, every 5 min) calls Anedya /node/list,
--- upserts every node here and assigns a unit_number to new ones. Sync,
+-- upserts every node here and assigns a unit_number to new ones: taken from
+-- the node name ("... 23") or its Anedya tag key ("unit-30", "unit13").
+-- Nodes with neither are not units and are skipped (logged by the sync). Sync,
 -- snapshots and the daily health job all read this table; the env secret
 -- is only a seed / fallback.
 --

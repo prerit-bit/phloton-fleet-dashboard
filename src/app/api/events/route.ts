@@ -1,5 +1,5 @@
 /**
- * Lid / charger event bands for the unit charts.
+ * Lid / charging event bands for the unit charts.
  *
  * Request:  GET /api/events?unit=21&from=<s>&to=<s>
  * Response: { series: EventSeries[] }  (bands empty for units whose firmware
@@ -9,7 +9,7 @@
  * on unit_snapshots. The signals are sampled every ~5 s, so windows up to 6 h
  * use raw samples (≤ ~4.3k points, exact edges); longer windows use max
  * buckets sized for ~2k buckets (1 min at 24 h, 5 min at 7 d), so a band
- * means "open/connected at some point in that bucket".
+ * means "lid open / charging at some point in that bucket".
  */
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";

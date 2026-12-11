@@ -329,7 +329,7 @@ export default function UnitDetailPage() {
             ? "5min"
             : "hourly";
 
-      // Lid / charger bands — fetched alongside, never blocks the charts.
+      // Lid / charging bands — fetched alongside, never blocks the charts.
       const eventsP = fetch(`/api/events?unit=${unitNumber}&from=${fromTime}&to=${now}`)
         .then((r) => (r.ok ? r.json() : { series: [] }))
         .then((j) => (j.series ?? []) as EventSeries[])
@@ -604,7 +604,7 @@ export default function UnitDetailPage() {
         </div>
       )}
 
-      {/* Lid / charger legend + toggles */}
+      {/* Lid / charging legend + toggles */}
       {!chartLoading && eventSeries.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
           <span className="text-navy-200">Markers:</span>
