@@ -7,7 +7,7 @@
  * benefits from the route's cache. History depth = Anedya retention: asking
  * for a year returns what exists (~6 months today).
  */
-import { getAllVariables, type HistoricalPoint } from "./anedya";
+import { getAllVariables, type HistoricalPoint } from "./anedya-config";
 
 const POOL = 4;
 

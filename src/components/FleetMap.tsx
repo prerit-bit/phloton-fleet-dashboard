@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { UnitSnapshot } from "@/lib/anedya";
+import type { UnitSnapshot } from "@/lib/anedya-config";
 
 // We dynamically import Leaflet to avoid SSR issues
 let L: typeof import("leaflet") | null = null;

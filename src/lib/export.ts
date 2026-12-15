@@ -2,7 +2,7 @@
  * CSV and PDF export utilities for Phloton Fleet Dashboard
  */
 
-import type { UnitSnapshot, HistoricalPoint } from "./anedya";
+import type { UnitSnapshot, HistoricalPoint } from "./anedya-config";
 
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 

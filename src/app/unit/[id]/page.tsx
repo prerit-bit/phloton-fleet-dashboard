@@ -6,7 +6,7 @@ import {
   getAllVariables,
   type UnitSnapshot,
   type HistoricalPoint,
-} from "@/lib/anedya";
+} from "@/lib/anedya-config";
 import {
   getUnitSnapshotFromSupabase,
   type Bucket,

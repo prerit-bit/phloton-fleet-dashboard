@@ -1,6 +1,6 @@
 "use client";
 
-import type { UnitSnapshot } from "@/lib/anedya";
+import type { UnitSnapshot } from "@/lib/anedya-config";
 
 function GaugeMini({
   value,

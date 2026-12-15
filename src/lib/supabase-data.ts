@@ -5,7 +5,7 @@
  */
 
 import { supabase } from "./supabase/client";
-import type { UnitSnapshot, HistoricalPoint } from "./anedya";
+import type { UnitSnapshot, HistoricalPoint } from "./anedya-config";
 
 // fault_status is a TEXT column, so "0" arrives as a string and `!== 0`
 // counted every healthy unit as faulted. Normalise numeric codes to numbers.

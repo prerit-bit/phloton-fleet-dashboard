@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
-import type { UnitSnapshot } from "@/lib/anedya";
+import type { UnitSnapshot } from "@/lib/anedya-config";
 import { getFleetSnapshotFromSupabase } from "@/lib/supabase-data";
 import UnitCard from "@/components/UnitCard";
 import FleetStats from "@/components/FleetStats";
