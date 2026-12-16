@@ -35,13 +35,19 @@ export default function FleetStats({ units }: { units: UnitSnapshot[] }) {
   const offline = total - online;
   const uptimePct = total > 0 ? ((online / total) * 100).toFixed(0) : "--";
 
-  const temps = units.map((u) => u.flaskTemp).filter((t): t is number => t !== null);
+  // Readings from units silent for months (last values from Jan–Oct) were
+  // averaged in as if live and drove most "excursions" and the low health
+  // score. Condition stats use only units that reported in the last 24 h.
+  const cutoff = Date.now() / 1000 - 24 * 3600;
+  const reporting = units.filter((u) => u.lastUpdated !== null && u.lastUpdated >= cutoff);
+
+  const temps = reporting.map((u) => u.flaskTemp).filter((t): t is number => t !== null);
   const avgTemp = temps.length > 0 ? temps.reduce((a, b) => a + b, 0) / temps.length : null;
   const minTemp = temps.length > 0 ? Math.min(...temps) : null;
   const maxTemp = temps.length > 0 ? Math.max(...temps) : null;
   const alertCount = temps.filter((t) => t < 2 || t > 8).length;
 
-  const batteries = units.map((u) => u.batterySoC).filter((b): b is number => b !== null);
+  const batteries = reporting.map((u) => u.batterySoC).filter((b): b is number => b !== null);
   const avgBattery = batteries.length > 0
     ? batteries.reduce((a, b) => a + b, 0) / batteries.length
     : null;
@@ -52,8 +58,8 @@ export default function FleetStats({ units }: { units: UnitSnapshot[] }) {
   const uptimeScore = total > 0 ? (online / total) * 40 : 0;
   const tempScore = temps.length > 0 ? ((temps.length - alertCount) / temps.length) * 30 : 0;
   const battScore = batteries.length > 0 ? ((batteries.length - lowBattery) / batteries.length) * 20 : 0;
-  const faultCount = units.filter((u) => u.faultStatus !== null && u.faultStatus !== 0).length;
-  const faultScore = total > 0 ? ((total - faultCount) / total) * 10 : 0;
+  const faultCount = reporting.filter((u) => u.faultStatus !== null && u.faultStatus !== 0).length;
+  const faultScore = reporting.length > 0 ? ((reporting.length - faultCount) / reporting.length) * 10 : 0;
   const healthScore = Math.round(uptimeScore + tempScore + battScore + faultScore);
 
   const healthColor = healthScore >= 80 ? "text-emerald-500" : healthScore >= 60 ? "text-amber-500" : "text-red-500";
@@ -76,7 +82,7 @@ export default function FleetStats({ units }: { units: UnitSnapshot[] }) {
         <StatCard
           label="Temp Excursions"
           value={alertCount.toString()}
-          sub="units outside 2–8°C"
+          sub={`of ${temps.length} reporting units, outside 2–8°C`}
           colorClass={alertCount > 0 ? "text-red-500" : "text-emerald-500"}
         />
         <StatCard

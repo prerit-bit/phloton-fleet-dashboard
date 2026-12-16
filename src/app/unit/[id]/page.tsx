@@ -531,7 +531,7 @@ export default function UnitDetailPage() {
           <GaugeCircle value={unit.batterySoC} max={100} label="Battery SoC" unit="%" color="#00C9A7" />
           <GaugeCircle value={unit.batteryVoltage} max={16.8} label="Battery Voltage" unit="V" color="#3B82F6" />
           <GaugeCircle value={unit.flaskTemp} max={15} label="Flask Temperature" unit="°C" color="#00C9A7" alert={tempAlert} />
-          <GaugeCircle value={unit.ambientTemp} max={55} label="Ambient Temperature" unit="°C" color="#F59E0B" />
+          <GaugeCircle value={unit.ambientTemp} max={70} label="Heat Sink Temperature" unit="°C" color="#F59E0B" />
         </div>
       </div>
 
