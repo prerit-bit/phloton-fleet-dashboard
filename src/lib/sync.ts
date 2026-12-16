@@ -32,6 +32,8 @@ interface SyncResult {
 
 // ─── Sync unit snapshot (live readings + status) ─────────────────────────────
 
+const STALE_FIELD_MS = 2 * 3600_000;
+
 async function syncUnitSnapshot(unitNumber: number, nodeId: string) {
   const [status, soc, voltage, flaskTemp, ambientTemp, fault, location] =
     await Promise.all([
@@ -93,14 +95,25 @@ async function syncUnitSnapshot(unitNumber: number, nodeId: string) {
   if (tsMs.length) {
     const newest = Math.max(...tsMs);
     row.last_data_at = new Date(newest).toISOString();
-    // Online: trust Anedya status when we have it; otherwise derive from
-    // data freshness (reported within the last 30 min).
-    row.online =
-      typeof status === "boolean"
-        ? status
-        : Date.now() - newest < 30 * 60_000;
+
+    // A sensor that stopped publishing keeps returning its last value from
+    // /data/latest. Without this, a flask reading from November showed next
+    // to today's battery reading under one "last seen" time (units 13, 20,
+    // 23 in Dec 2026). Blank any field more than STALE_FIELD_MS older than
+    // the unit's newest reading.
+    for (const p of plan) {
+      const ts = p.res.timestamp;
+      if (p.col in row && typeof ts === "number" && ts > 0 && newest - ts * 1000 > STALE_FIELD_MS) {
+        row[p.col] = null;
+      }
+    }
+
+    // Online means "reporting data", not just "connected": Anedya's health
+    // status said online for unit 17 while its last data was 31 Aug.
+    const fresh = Date.now() - newest < 30 * 60_000;
+    row.online = typeof status === "boolean" ? status && fresh : fresh;
   } else if (typeof status === "boolean") {
-    row.online = status;
+    row.online = false;
   }
 
   await supabase

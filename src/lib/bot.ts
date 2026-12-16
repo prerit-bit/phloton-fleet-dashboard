@@ -70,7 +70,7 @@ function unitDetail(s: Snap): string {
       s.online ? "ONLINE" : s.online === false ? "OFFLINE" : "unknown"
     }`,
     `Flask temp: ${s.flask_temp != null ? s.flask_temp.toFixed(1) + "°C" : "—"}`,
-    `Ambient: ${s.ambient_temp != null ? s.ambient_temp.toFixed(1) + "°C" : "—"}`,
+    `Heat sink: ${s.ambient_temp != null ? s.ambient_temp.toFixed(1) + "°C" : "—"}`,
     `Battery: ${s.battery_soc != null ? s.battery_soc.toFixed(0) + "%" : "—"}` +
       `${s.battery_voltage != null ? " (" + s.battery_voltage.toFixed(1) + "V)" : ""}`,
     `Fault: ${s.fault_status && s.fault_status !== "0" ? s.fault_status : "none"}`,

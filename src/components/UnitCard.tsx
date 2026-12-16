@@ -129,10 +129,10 @@ export default function UnitCard({ unit }: { unit: UnitSnapshot }) {
         />
         <GaugeMini
           value={unit.ambientTemp}
-          label="Ambient"
+          label="Heat Sink"
           unit="°C"
           min={0}
-          max={55}
+          max={70}
           colorClass="bg-amber-400"
         />
       </div>

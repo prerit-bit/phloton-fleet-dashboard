@@ -392,7 +392,7 @@ export function generateUnitReport(
         <div class="g-sub">Nominal: 12–16.8V</div>
       </div>
       <div class="gauge-card">
-        <div class="g-label">Ambient</div>
+        <div class="g-label">Heat Sink</div>
         <div class="g-value ${unit.ambientTemp !== null && unit.ambientTemp > 45 ? "warn" : "ok"}">${unit.ambientTemp !== null ? unit.ambientTemp.toFixed(1) + "°" : "--"}</div>
         <div class="g-sub">Heat Sink</div>
       </div>
