@@ -30,6 +30,7 @@ import {
   getNodeId,
   getHistoricalData,
   getAggregatedData,
+  identifierForUnit,
   type HistoricalPoint,
 } from "@/lib/anedya";
 import { filterValidReadings } from "@/lib/sensor-bounds";
@@ -130,13 +131,14 @@ export async function GET(req: NextRequest) {
   }
 
   // ── fetch from Anedya ──────────────────────────────────────────────────
+  const identifier = identifierForUnit(unit, key);
   let points: HistoricalPoint[];
   try {
     if (bucket === "raw" && to - from <= RAW_MAX_RANGE_S) {
-      points = await getHistoricalData(nodeId, variable.identifier, from, to);
+      points = await getHistoricalData(nodeId, identifier, from, to);
     } else {
       const interval = bucket === "hourly" || to - from > 3 * 86400 ? 60 : 5;
-      points = await getAggregatedData(nodeId, variable.identifier, from, to, interval);
+      points = await getAggregatedData(nodeId, identifier, from, to, interval);
     }
   } catch (err: any) {
     return NextResponse.json(
