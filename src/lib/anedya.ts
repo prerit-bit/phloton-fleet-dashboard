@@ -311,17 +311,16 @@ export async function getUnitSnapshot(
   unitNumber: number
 ): Promise<UnitSnapshot> {
   const nodeId = getNodeId(unitNumber);
-  const vars = getVariablesConfig();
 
   // Fire all requests in parallel
   const [status, soc, voltage, flaskTemp, ambientTemp, fault, location] =
     await Promise.all([
       getDeviceStatus(nodeId),
-      getLatestData(nodeId, vars["variable_1"]?.identifier || ""),
-      getLatestData(nodeId, vars["variable_2"]?.identifier || ""),
-      getLatestData(nodeId, vars["variable_3"]?.identifier || ""),
-      getLatestData(nodeId, vars["variable_4"]?.identifier || ""),
-      getLatestData(nodeId, vars["variable_5"]?.identifier || ""),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_1")),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_2")),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_3")),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_4")),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_5")),
       getLatestData(nodeId, "location"),
     ]);
 
@@ -413,6 +412,33 @@ const IDENTIFIER_ALIASES: Record<string, string[]> = {
   ColdSinkTemp: ["Cold-Sink-temperature"],
   tecCurrent: ["TEC-Current"],
 };
+
+// ─── Per-unit sensor substitutions ─────────────────────────────────────────
+
+/**
+ * Some units have a faulty sensor whose reading should be replaced by a
+ * sibling sensor. Keyed by unit number, then displayed variable name →
+ * variable name to read instead. The displayed name (and its bounds,
+ * thresholds, alerts) stays the same; only the Anedya identifier changes.
+ */
+const UNIT_VARIABLE_SUBSTITUTES: Record<number, Record<string, string>> = {
+  // Unit 35's flask-average reading sits ~65 °C; show the flask-down probe
+  // instead (Prerit, 2026-12-16).
+  35: { "Flask Avg Temperature": "Flask Down Temperature" },
+};
+
+/** Anedya identifier to read for `variableKey` (e.g. "variable_3") on a unit. */
+export function identifierForUnit(unitNumber: number, variableKey: string): string {
+  const vars = getVariablesConfig();
+  const v = vars[variableKey];
+  if (!v) return "";
+  const subName = UNIT_VARIABLE_SUBSTITUTES[unitNumber]?.[v.name];
+  if (subName) {
+    const sub = Object.values(vars).find((x) => x.name === subName);
+    if (sub?.identifier) return sub.identifier;
+  }
+  return v.identifier;
+}
 
 export function identifierCandidates(identifier: string): string[] {
   return [identifier, ...(IDENTIFIER_ALIASES[identifier] ?? [])];

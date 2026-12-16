@@ -15,8 +15,8 @@ import { supabaseAdmin } from "./supabase";
 const supabase = supabaseAdmin!;
 import { discoverUnits, loadActiveUnits } from "./units";
 import {
-  getAllVariables,
   getDeviceStatus,
+  identifierForUnit,
   getLatestData,
 } from "./anedya";
 import { isValidReading } from "./sensor-bounds";
@@ -33,16 +33,14 @@ interface SyncResult {
 // ─── Sync unit snapshot (live readings + status) ─────────────────────────────
 
 async function syncUnitSnapshot(unitNumber: number, nodeId: string) {
-  const vars = getAllVariables();
-
   const [status, soc, voltage, flaskTemp, ambientTemp, fault, location] =
     await Promise.all([
       getDeviceStatus(nodeId),
-      getLatestData(nodeId, vars.find((v) => v.key === "variable_1")?.identifier || ""),
-      getLatestData(nodeId, vars.find((v) => v.key === "variable_2")?.identifier || ""),
-      getLatestData(nodeId, vars.find((v) => v.key === "variable_3")?.identifier || ""),
-      getLatestData(nodeId, vars.find((v) => v.key === "variable_4")?.identifier || ""),
-      getLatestData(nodeId, vars.find((v) => v.key === "variable_5")?.identifier || ""),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_1")),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_2")),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_3")),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_4")),
+      getLatestData(nodeId, identifierForUnit(unitNumber, "variable_5")),
       getLatestData(nodeId, "location"),
     ]);
 
