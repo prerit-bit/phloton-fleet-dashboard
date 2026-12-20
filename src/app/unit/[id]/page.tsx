@@ -16,7 +16,7 @@ import {
 import { fetchAllHistoryViaApi } from "@/lib/telemetry-client";
 import { buildCsvFromHistory, downloadFile, generateUnitReport } from "@/lib/export";
 import { sanitizeChartPoints } from "@/lib/sensor-bounds";
-import type { EventKind, EventSeries } from "@/lib/events";
+import { getEventVariables, type EventKind, type EventSeries } from "@/lib/events";
 import {
   XAxis,
   YAxis,
@@ -30,12 +30,14 @@ import {
 } from "recharts";
 
 const REFRESH_INTERVAL = 30_000;
+const EVENT_MARKERS = getEventVariables();
 
-type TimeRange = "1h" | "6h" | "24h" | "7d" | "30d" | "all";
+type TimeRange = "1h" | "6h" | "12h" | "24h" | "7d" | "30d" | "all";
 
 const RANGE_SECONDS: Record<TimeRange, number> = {
   "1h": 3600,
   "6h": 21600,
+  "12h": 43200,
   "24h": 86400,
   "7d": 604800,
   "30d": 2592000,
@@ -53,7 +55,7 @@ const CHART_COLORS = [
 
 function formatChartTime(iso: string, range: TimeRange): string {
   const d = new Date(iso);
-  if (range === "1h" || range === "6h" || range === "24h") {
+  if (range === "1h" || range === "6h" || range === "12h" || range === "24h") {
     return d.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
   }
   if (range === "7d") {
@@ -245,6 +247,10 @@ const VAR_REFLINES: Record<string, { y: number; label: string; color: string }[]
 // Default selected variables
 const DEFAULT_SELECTED = ["Battery SoC", "Battery Voltage", "Flask Avg Temperature", "Heat Sink Temperature"];
 
+function variableLabel(name: string): string {
+  return /^(fault status|fault code)$/i.test(name) ? "Diagnostic Code" : name;
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function UnitDetailPage() {
@@ -252,6 +258,8 @@ export default function UnitDetailPage() {
   const unitNumber = parseInt(params.id as string);
 
   const [unit, setUnit] = useState<UnitSnapshot | null>(null);
+  const [coolingUnit, setCoolingUnit] = useState<number | null>(null);
+  const isUnitOnline = unit?.unitNumber === unitNumber && unit.online === true;
   const [loading, setLoading] = useState(true);
   const [accessDenied, setAccessDenied] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>("24h");
@@ -294,13 +302,13 @@ export default function UnitDetailPage() {
     try {
       const now = Math.floor(Date.now() / 1000);
       const fromTime = now - RANGE_SECONDS[timeRange];
-      // Adaptive bucket: raw for 1h; 5-min for 6h/24h (72 / 288 buckets);
+      // Adaptive bucket: raw for 1h; 5-min for 6h/12h/24h (72 / 144 / 288 buckets);
       // hourly for 7d+ (168 / 720). Aggregated buckets also carry min/max
       // so the chart can render an envelope band that surfaces spikes.
       const bucket: Bucket =
         timeRange === "1h"
           ? "raw"
-          : timeRange === "6h" || timeRange === "24h"
+          : timeRange === "6h" || timeRange === "12h" || timeRange === "24h"
             ? "5min"
             : "hourly";
 
@@ -374,6 +382,40 @@ export default function UnitDetailPage() {
     const interval = setInterval(fetchSnapshot, REFRESH_INTERVAL);
     return () => clearInterval(interval);
   }, [fetchSnapshot]);
+
+  // Cooling state follows the current heatsink-fan telemetry, independently
+  // of the selected chart history window.
+  useEffect(() => {
+    setCoolingUnit(null);
+    if (!isUnitOnline) return;
+
+    let request: AbortController | null = null;
+    const refreshCooling = async () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+
+      try {
+        const response = await fetch("/api/cooling-status?unit=" + unitNumber, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const result = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted) {
+          setCoolingUnit(result?.active === true ? unitNumber : null);
+        }
+      } catch {
+        if (!controller.signal.aborted) setCoolingUnit(null);
+      }
+    };
+
+    void refreshCooling();
+    const timer = setInterval(refreshCooling, REFRESH_INTERVAL);
+    return () => {
+      clearInterval(timer);
+      request?.abort();
+    };
+  }, [isUnitOnline, unitNumber]);
 
   const handleCsvExport = useCallback(async () => {
     if (!unit) return;
@@ -455,15 +497,20 @@ export default function UnitDetailPage() {
     );
   }
 
+  const diagnosticCode = unit.faultStatus == null || String(unit.faultStatus).trim() === ""
+    ? null
+    : unit.faultStatus;
+  const diagnosticAlert = diagnosticCode !== null && Number(diagnosticCode) !== 0;
+
   const rangeLabels: Record<TimeRange, string> = {
-    "1h": "1 Hour", "6h": "6 Hours", "24h": "24 Hours",
+    "1h": "1 Hour", "6h": "6 Hours", "12h": "12 Hours", "24h": "24 Hours",
     "7d": "7 Days", "30d": "30 Days", "all": "Lifetime",
   };
 
   return (
     <div className="space-y-6">
       {/* Back + Header + Actions */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-4">
           <a href="/" className="flex h-9 w-9 items-center justify-center rounded-lg border border-navy-100 bg-white text-navy-200 transition hover:bg-navy-50">
             <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
@@ -472,12 +519,16 @@ export default function UnitDetailPage() {
           </a>
           <div>
             <h1 className="text-2xl font-bold text-navy-800">Phloton Unit {unitNumber}</h1>
-            <div className="flex items-center gap-2 mt-0.5">
+            <div className="mt-0.5 flex flex-wrap items-center gap-2">
               <div className={`h-2 w-2 rounded-full ${unit.online ? "bg-emerald-400" : "bg-red-400"}`} />
               <span className="text-sm text-navy-200">{unit.online ? "Online" : "Offline"}</span>
-              {unit.faultStatus !== null && unit.faultStatus !== 0 && (
-                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-600">Fault: {unit.faultStatus}</span>
-              )}
+              <span className={"rounded-full border px-2 py-0.5 text-[11px] font-medium " + (
+                diagnosticAlert
+                  ? "border-red-200 bg-red-50 text-red-600"
+                  : "border-navy-100 bg-white text-navy-800"
+              )}>
+                Diagnostic Code: {diagnosticCode ?? "—"}
+              </span>
             </div>
           </div>
         </div>
@@ -499,19 +550,23 @@ export default function UnitDetailPage() {
 
       <div>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-navy-800">Live Readings</h2>
-        <LiveReadings unit={unit} />
+        <div className="unit-readings-banner">
+          <LiveReadings unit={unit} coolingActive={isUnitOnline && coolingUnit === unitNumber} />
+        </div>
       </div>
 
       {/* Time range + Variable selector */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2">
-          {(["1h", "6h", "24h", "7d", "30d", "all"] as const).map((range) => (
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
+          {(["1h", "6h", "12h", "24h", "7d", "30d", "all"] as const).map((range) => (
             <button key={range}
+              type="button"
+              aria-pressed={timeRange === range}
               onClick={() => setTimeRange(range)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 timeRange === range ? "bg-teal-500 text-white" : "bg-white text-navy-200 border border-navy-100 hover:bg-navy-50"
               }`}>
-              {range === "all" ? "All" : range}
+              {range === "all" ? "All" : range.toUpperCase()}
             </button>
           ))}
         </div>
@@ -529,6 +584,32 @@ export default function UnitDetailPage() {
         </div>
       </div>
 
+      {/* Lid / charging legend + toggles */}
+      {EVENT_MARKERS.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="text-navy-200">Markers:</span>
+          {EVENT_MARKERS.map((marker) => {
+            const series = eventSeries.find((ev) => ev.kind === marker.kind);
+            const hidden = hiddenEvents.includes(marker.kind);
+            const count = chartLoading || !series ? "—" : series.transitions.filter((t) => t.on).length + "×";
+            return (
+              <button key={marker.kind}
+                type="button"
+                aria-pressed={!hidden}
+                onClick={() => setHiddenEvents((h) => (hidden ? h.filter((k) => k !== marker.kind) : [...h, marker.kind]))}
+                className={"flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium transition " + (
+                  hidden ? "border-navy-100 bg-navy-50 text-navy-200" : "border-navy-100 bg-white text-navy-800 shadow-sm"
+                )}>
+                <span className="inline-block h-3 w-4 rounded-sm"
+                  style={{ background: hidden ? "#E5E7EB" : marker.color, opacity: hidden ? 1 : 0.35 }} />
+                <span className="capitalize">{marker.label} {marker.onLabel}</span>
+                <span className="text-navy-200">({count})</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Variable picker dropdown */}
       {showVarPicker && (
         <div className="rounded-xl border border-navy-100 bg-white p-4 shadow-sm">
@@ -541,7 +622,7 @@ export default function UnitDetailPage() {
                 className="text-[11px] text-navy-200 font-medium hover:underline">Reset</button>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="unit-variable-grid">
             {AVAILABLE_VARS.map((v, i) => {
               const isSelected = selectedVars.includes(v.name);
               return (
@@ -553,7 +634,7 @@ export default function UnitDetailPage() {
                   }`}>
                   <div className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                     style={{ background: isSelected ? CHART_COLORS[i % CHART_COLORS.length] : "#D1D5DB" }} />
-                  {v.name}
+                  {variableLabel(v.name)}
                 </button>
               );
             })}
@@ -571,33 +652,9 @@ export default function UnitDetailPage() {
         </div>
       )}
 
-      {/* Lid / charging legend + toggles */}
-      {!chartLoading && eventSeries.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="text-navy-200">Markers:</span>
-          {eventSeries.map((ev) => {
-            const hidden = hiddenEvents.includes(ev.kind);
-            return (
-              <button key={ev.kind}
-                onClick={() => setHiddenEvents((h) => (hidden ? h.filter((k) => k !== ev.kind) : [...h, ev.kind]))}
-                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium transition ${
-                  hidden ? "border-navy-100 bg-navy-50 text-navy-200" : "border-navy-100 bg-white text-navy-800 shadow-sm"
-                }`}>
-                <span className="inline-block h-3 w-4 rounded-sm"
-                  style={{ background: hidden ? "#E5E7EB" : ev.color, opacity: hidden ? 1 : 0.35 }} />
-                {ev.label} {ev.onLabel}
-                <span className="text-navy-200">
-                  ({ev.transitions.filter((t) => t.on).length}×)
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {/* Charts grid */}
       {!chartLoading && (
-        <div className={`grid gap-4 ${selectedVars.length === 1 ? "" : "lg:grid-cols-2"}`}>
+        <div className="unit-chart-grid">
           {selectedVars.map((varName, idx) => {
             const points = varData[varName] || [];
             const chartData = points.map((p) => ({
@@ -615,7 +672,7 @@ export default function UnitDetailPage() {
             return (
               <VariableChart
                 key={varName}
-                name={varName}
+                name={variableLabel(varName)}
                 data={chartData}
                 timeRange={timeRange}
                 color={color}

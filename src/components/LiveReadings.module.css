@@ -14,10 +14,16 @@
   font-display: swap;
 }
 
+@property --ambient-color {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #D8E0E3;
+}
+
 .card {
   container-type: inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 36%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
   align-items: center;
   overflow: hidden;
   isolation: isolate;
@@ -28,7 +34,7 @@
   background-image:
     radial-gradient(ellipse at 86% 0%, rgb(255 255 255 / 58%), transparent 70%),
     linear-gradient(161deg, color-mix(in srgb, var(--ambient-color), #fff 60%), var(--ambient-color));
-  transition: background 500ms ease;
+  transition: --ambient-color 500ms ease, background-color 500ms ease;
 }
 
 .flaskArea {
@@ -39,7 +45,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  min-height: clamp(16rem, 31vw, 22rem);
+  min-height: clamp(16rem, 28cqw, 25rem);
 }
 
 .flaskArea[data-state="cold"] {
@@ -69,19 +75,61 @@
   align-items: center;
   justify-content: center;
   gap: clamp(0.5rem, 1.5cqw, 1.25rem);
-  width: min(69%, 18rem);
+  width: min(70%, 21rem);
   aspect-ratio: 1;
   padding: 0.75rem;
   border-radius: 50%;
   color: white;
   background: radial-gradient(ellipse at 34% 10%, var(--dial-start), var(--dial-end) 84%);
   box-shadow:
-    0 0 0 0.7cqw var(--dial-ring),
-    0 0 0 2.9cqw var(--dial-halo),
-    0 0 0 5.7cqw rgb(255 255 255 / 52%),
-    0 0 0 8.5cqw rgb(255 255 255 / 25%);
+    0 0 0 clamp(0.5rem, 0.7cqw, 0.9rem) var(--dial-ring),
+    0 0 0 clamp(1.4rem, 2.9cqw, 3.8rem) var(--dial-halo),
+    0 0 0 clamp(2.5rem, 5.7cqw, 7.4rem) rgb(255 255 255 / 52%),
+    0 0 0 clamp(3.6rem, 8.5cqw, 10.7rem) rgb(255 255 255 / 25%);
   text-align: center;
   transition: background 400ms ease, box-shadow 400ms ease;
+}
+
+/* Uneven, eased changes in diameter suggest a gentle, natural breeze. */
+.flaskArea[data-cooling="active"] .flaskDial {
+  animation: cooling-breeze 12.7s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  will-change: transform;
+}
+
+@keyframes cooling-breeze {
+  0% {
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.32, 0.06, 0.42, 1);
+  }
+  15% {
+    transform: scale(1.012);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1);
+  }
+  36% {
+    transform: scale(1.04);
+    animation-timing-function: cubic-bezier(0.38, 0, 0.6, 1);
+  }
+  52% {
+    transform: scale(1.017);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.4, 1);
+  }
+  66% {
+    transform: scale(0.993);
+    animation-timing-function: cubic-bezier(0.28, 0.04, 0.48, 1);
+  }
+  83% {
+    transform: scale(1.028);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  100% {
+    transform: scale(1.006);
+  }
+}
+
+.coolingLabel {
+  font-size: 0.8em;
+  font-weight: 500;
+  color: #c9f3ef;
 }
 
 .metricLabel {
@@ -89,7 +137,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.45em;
-  font-size: clamp(0.65rem, 1.55cqw, 1.15rem);
+  font-size: clamp(0.65rem, 1.4cqw, 1.3rem);
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.2;
@@ -110,7 +158,7 @@
   justify-content: center;
   gap: 0.08em;
   font-family: "Phloton Unbounded", "Arial Black", Arial, sans-serif;
-  font-size: clamp(1.25rem, 3.85cqw, 3.35rem);
+  font-size: clamp(1.25rem, 3.75cqw, 4.25rem);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.065em;
@@ -125,7 +173,7 @@
 }
 
 .flaskDial .readingValue {
-  font-size: clamp(1.6rem, 4cqw, 3.6rem);
+  font-size: clamp(1.6rem, 3.8cqw, 4.1rem);
 }
 
 .flaskStatus {
@@ -133,7 +181,7 @@
   flex-direction: column;
   gap: 0.25rem;
   align-items: center;
-  font-size: clamp(0.7rem, 1.4cqw, 1.05rem);
+  font-size: clamp(0.7rem, 1.3cqw, 1.15rem);
   font-weight: 600;
   line-height: 1.25;
   white-space: nowrap;
@@ -154,8 +202,8 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
-  gap: clamp(0.45rem, 1.7cqw, 1.3rem) 0.5rem;
-  padding: 1rem 1.5rem 1rem 0.25rem;
+  gap: clamp(0.45rem, 1.7cqw, 1.5rem) clamp(0.5rem, 1.4cqw, 2rem);
+  padding: 1rem clamp(1rem, 2cqw, 2rem) 1rem 0.25rem;
   position: relative;
   z-index: 1;
 }
@@ -165,7 +213,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(0.6rem, 2.6cqw, 2rem);
+  gap: clamp(0.6rem, 2.6cqw, 2.25rem);
   text-align: center;
 }
 
@@ -197,12 +245,12 @@
   }
 
   .flaskArea {
-    min-height: 17rem;
+    min-height: clamp(17rem, 42cqw, 22rem);
   }
 
   .flaskDial {
-    width: 13.5rem;
-    gap: 0.8rem;
+    width: clamp(13.5rem, 32cqw, 19rem);
+    gap: clamp(0.8rem, 1.6cqw, 1.1rem);
     box-shadow:
       0 0 0 0.45rem var(--dial-ring),
       0 0 0 1.6rem var(--dial-halo),
@@ -215,7 +263,7 @@
   }
 
   .flaskDial .readingValue {
-    font-size: 2.4rem;
+    font-size: clamp(2.4rem, 5.2cqw, 3rem);
   }
 
   .flaskStatus {
@@ -254,5 +302,10 @@
   .card,
   .flaskDial {
     transition: none;
+  }
+
+  .flaskArea[data-cooling="active"] .flaskDial {
+    animation: none;
+    will-change: auto;
   }
 }

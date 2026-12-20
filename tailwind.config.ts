@@ -22,7 +22,7 @@ const config: Config = {
           DEFAULT: "#1A1A2E",
           50: "#F7F8FA",
           100: "#E5E7EB",
-          200: "#D1D5DB",
+          200: "#6B7280",
           700: "#2D2D44",
           800: "#1A1A2E",
           900: "#0F0F1A",

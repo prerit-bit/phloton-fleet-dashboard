@@ -102,8 +102,10 @@ function temperatureDifference(ambient: number | null, flask: number | null) {
 
 export default function LiveReadings({
   unit,
+  coolingActive = false,
 }: {
   unit: Pick<UnitSnapshot, "flaskTemp" | "ambientTemp" | "batterySoC" | "batteryVoltage">;
+  coolingActive?: boolean;
 }) {
   const flask = finiteReading(unit.flaskTemp);
   const ambient = finiteReading(unit.ambientTemp);
@@ -115,7 +117,7 @@ export default function LiveReadings({
   return (
     <section aria-label="Live readings" className={styles.card}
       style={{ "--ambient-color": ambientColor(ambient) } as CSSProperties}>
-      <div className={styles.flaskArea} data-state={state}>
+      <div className={styles.flaskArea} data-state={state} data-cooling={coolingActive ? "active" : "idle"}>
         <div className={styles.flaskDial}>
           <div className={styles.metricLabel}>
             <Snowflake aria-hidden="true" />
@@ -128,6 +130,7 @@ export default function LiveReadings({
               {label}
             </span>
             <span>Range {FLASK_MIN}–{FLASK_MAX} °C</span>
+            {coolingActive && <span className={styles.coolingLabel}>Cooling active</span>}
           </div>
         </div>
       </div>

@@ -13,6 +13,44 @@ body {
   color: var(--navy);
 }
 
+.unit-detail-width {
+  --unit-detail-gutter: clamp(0.75rem, 1.8vw, 2rem);
+  width: 100%;
+  padding-inline: var(--unit-detail-gutter);
+}
+
+.unit-readings-banner {
+  margin-inline: calc(-1 * var(--unit-detail-gutter, 0px));
+}
+
+.unit-readings-banner > section {
+  border-radius: 0;
+}
+
+.unit-chart-grid {
+  --unit-chart-gap: clamp(0.75rem, 1.2vw, 1.5rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--unit-chart-gap);
+}
+
+.unit-chart-grid > * {
+  flex: 1 1 min(100%, max(28rem, calc((100% - var(--unit-chart-gap)) / 2)));
+  min-width: 0;
+}
+
+.unit-variable-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.5rem;
+}
+
+@media (min-width: 1800px) {
+  .unit-chart-grid > * {
+    flex-basis: min(100%, max(26rem, calc((100% - 3 * var(--unit-chart-gap)) / 4)));
+  }
+}
+
 /* Leaflet overrides for dark-themed popups */
 .leaflet-popup-content-wrapper {
   border-radius: 8px;

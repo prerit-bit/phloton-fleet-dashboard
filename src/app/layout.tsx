@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { createServerSupabase } from "@/lib/supabase/server";
 import UserMenu from "@/components/UserMenu";
+import DashboardWidth from "@/components/DashboardWidth";
 
 // Pages that should render bare (no app chrome) regardless of session
 // — login + password-recovery (a recovery session is authenticated but
@@ -41,7 +42,7 @@ export default async function RootLayout({
           <>
             {/* Top nav (signed-in) */}
             <nav className="sticky top-0 z-50 border-b border-navy-100 bg-white/80 backdrop-blur-md">
-              <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+              <DashboardWidth as="div" className="flex items-center justify-between py-3">
                 <a href="/" className="flex items-center gap-2">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500">
                     <span className="text-sm font-bold text-white">P</span>
@@ -52,11 +53,11 @@ export default async function RootLayout({
                   </span>
                 </a>
                 <UserMenu email={user?.email ?? ""} />
-              </div>
+              </DashboardWidth>
             </nav>
-            <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+            <DashboardWidth as="main" className="py-6">
               {children}
-            </main>
+            </DashboardWidth>
           </>
         ) : (
           // Unauthenticated (e.g. /login) — render bare, no app chrome.
