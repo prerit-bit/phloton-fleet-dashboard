@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-20 - Mobile banner refinement
+
+- Extended the ambient gradient behind the mobile unit header to the
+  top ribbon, matching the desktop layout in both colour themes.
+
 ## 2026-12-20 - Dark mode and banner refinement
 
 ### Added

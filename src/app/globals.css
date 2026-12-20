@@ -114,27 +114,25 @@ body {
   transition: --ambient-color 500ms ease, background-color 500ms ease;
 }
 
-@media (min-width: 901px) {
-  .unit-hero {
-    position: relative;
-    isolation: isolate;
-    margin-inline: calc(-1 * var(--unit-detail-gutter, 0px));
-    margin-top: -1.5rem;
-    padding: 1.5rem var(--unit-detail-gutter, 0px) 0;
-    background-color: var(--ambient-color);
-    background-color: var(--ambient-end);
-    background-image: var(--ambient-gradient);
-    transition: --ambient-color 500ms ease, background-color 500ms ease;
-  }
+.unit-hero {
+  position: relative;
+  isolation: isolate;
+  margin-inline: calc(-1 * var(--unit-detail-gutter, 0px));
+  margin-top: -1.5rem;
+  padding: 1.5rem var(--unit-detail-gutter, 0px) 0;
+  background-color: var(--ambient-color);
+  background-color: var(--ambient-end);
+  background-image: var(--ambient-gradient);
+  transition: --ambient-color 500ms ease, background-color 500ms ease;
+}
 
-  .unit-hero .ambient-surface {
-    background: transparent;
-  }
+.unit-hero .ambient-surface {
+  background: transparent;
+}
 
-  .unit-hero-header {
-    position: relative;
-    z-index: 2;
-  }
+.unit-hero-header {
+  position: relative;
+  z-index: 2;
 }
 
 @media (prefers-reduced-motion: reduce) {

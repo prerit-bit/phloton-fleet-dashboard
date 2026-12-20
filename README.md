@@ -57,8 +57,8 @@ The shared unit-detail page at /unit/[id] includes the following changes:
   theme, and uses the system colour preference until the user chooses.
   Dashboard cards, chart axes, controls and the ambient gradient adapt
   to either theme.
-- On desktop the ambient-responsive gradient extends up to the top
-  ribbon behind the unit header. The flask rings are fully visible
+- On mobile and desktop the ambient-responsive gradient extends up to
+  the top ribbon behind the unit header. The flask rings are fully visible
   throughout the cooling pulse, and on mobile the ambient, state of
   charge and voltage readings clear the entire outer halo.
 
