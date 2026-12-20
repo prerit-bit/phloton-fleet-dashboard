@@ -47,16 +47,24 @@ The shared unit-detail page at /unit/[id] includes the following changes:
   online unit reports a fresh heatsink fan status (HSFANstatus = 1).
   Missing, stale or off status stops the pulse, and reduced-motion
   preferences are respected. A cooling-active label conveys the state.
-- Diagnostic Code is visible beside the unit status, including code zero.
-  History supports 1H, 6H, 12H, 24H, 7D, 30D and All, with Lid Open and
+- Select the Diagnostic Code badge beside unit status to display the
+  meanings of reported codes. The catalogue includes all 91 supplied
+  codes, with a green Normal operation indicator for code zero.
+  Multiple reported codes appear in a scrollable list that works on
+  mobile and desktop. The badge can display simultaneous codes when
+  they arrive in the snapshot's fault_status field.
+- History supports 1H, 6H, 12H, 24H, 7D, 30D and All, with Lid Open and
   Battery Charging chart-marker toggles.
 - Text contrast, metric spacing and chart layout adapt across mobile,
   desktop and wide-screen displays.
 
 - A light/dark theme toggle in the top ribbon remembers the selected
   theme, and uses the system colour preference until the user chooses.
-  Dashboard cards, chart axes, controls and the ambient gradient adapt
-  to either theme.
+  The new theme spreads from the toggle in a smooth, 460 ms circular
+  reveal on supported browsers, with reduced-motion support.
+  Dashboard cards, chart axes and navigation adapt to either theme.
+  The ambient-responsive banner and flask rings retain the same
+  temperature-driven colours in both themes.
 - On mobile and desktop the ambient-responsive gradient extends up to
   the top ribbon behind the unit header. The flask rings are fully visible
   throughout the cooling pulse, and on mobile the ambient, state of

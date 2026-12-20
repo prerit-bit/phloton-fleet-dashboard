@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { useParams } from "next/navigation";
 import LiveReadings, { ambientColor } from "@/components/LiveReadings";
+import DiagnosticBadge from "@/components/DiagnosticBadge";
 import {
   getAllVariables,
   type UnitSnapshot,
@@ -510,11 +511,6 @@ export default function UnitDetailPage() {
   }
 
   const currentLiveReadings = liveReadings?.unitNumber === unitNumber ? liveReadings : null;
-  const diagnosticCode = unit.faultStatus == null || String(unit.faultStatus).trim() === ""
-    ? null
-    : unit.faultStatus;
-  const diagnosticAlert = diagnosticCode !== null && Number(diagnosticCode) !== 0;
-
   const rangeLabels: Record<TimeRange, string> = {
     "1h": "1 Hour", "6h": "6 Hours", "12h": "12 Hours", "24h": "24 Hours",
     "7d": "7 Days", "30d": "30 Days", "all": "Lifetime",
@@ -537,13 +533,7 @@ export default function UnitDetailPage() {
               <div className="mt-0.5 flex flex-wrap items-center gap-2">
                 <div className={`h-2 w-2 rounded-full ${unit.online ? "bg-emerald-400" : "bg-red-400"}`} />
                 <span className="text-sm text-navy-200">{unit.online ? "Online" : "Offline"}</span>
-                <span className={"rounded-full border px-2 py-0.5 text-[11px] font-medium " + (
-                  diagnosticAlert
-                    ? "border-red-200 bg-red-50 text-red-600"
-                    : "border-navy-100 bg-surface text-navy-800"
-                )}>
-                  Diagnostic Code: {diagnosticCode ?? "—"}
-                </span>
+                <DiagnosticBadge value={unit.faultStatus} />
               </div>
             </div>
           </div>

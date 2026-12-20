@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-20 - Diagnostic descriptions and theme transition
+
+### Added
+- An expandable diagnostic badge on each unit page, with the complete
+  catalogue of 91 diagnostic codes and descriptions.
+- Support for multiple codes reported together, a green Normal operation
+  indicator for code zero, and an accessible, scrollable mobile panel.
+- A smooth circular theme reveal originating at the theme toggle,
+  with a 460 ms duration and reduced-motion support.
+
+### Changed
+- Preserve the original ambient-responsive banner and flask-ring colours
+  in both light and dark themes.
+
+### Verification
+- Production build passed.
+- Checked desktop and mobile diagnostic panels, including multiple codes,
+  normal operation, unavailable data, unknown codes and scrolling.
+
 ## 2026-12-20 - Mobile banner refinement
 
 - Extended the ambient gradient behind the mobile unit header to the

@@ -2,7 +2,9 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+/* Preserve the ambient hero palette across both dashboard themes. */
+:root,
+.unit-hero {
   color-scheme: light;
   --teal: #00C9A7;
   --ph-surface: 255 255 255;
@@ -78,18 +80,48 @@
   --ph-gray-200: 62 81 102;
   --ph-gray-400: 148 163 184;
   --ph-gray-500: 168 182 200;
-
-  --ambient-base: #101823;
-  --ambient-start-strength: 18%;
-  --ambient-end-strength: 38%;
-  --ambient-sheen: rgb(255 255 255 / 7%);
-  --ambient-ink: #fff3e9;
-  --ambient-pill: rgb(255 255 255 / 10%);
 }
 
 body {
   background-color: rgb(var(--ph-navy-50));
   color: rgb(var(--ph-navy-800));
+}
+
+@property --theme-ink-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Capture fully applied theme colours, then reveal the new snapshot
+   from the toggle. The radial mask gives the ink a subtle soft edge. */
+:root.theme-ink-transition *,
+:root.theme-ink-transition *::before,
+:root.theme-ink-transition *::after {
+  transition: none !important;
+}
+
+:root.theme-ink-transition::view-transition-group(root),
+:root.theme-ink-transition::view-transition-old(root),
+:root.theme-ink-transition::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root.theme-ink-transition::view-transition-new(root) {
+  z-index: 2;
+  clip-path: circle(var(--theme-ink-radius) at var(--theme-ink-x) var(--theme-ink-y));
+  mask-image: radial-gradient(
+    circle at var(--theme-ink-x) var(--theme-ink-y),
+    #000 max(0px, calc(var(--theme-ink-radius) - 20px)),
+    transparent var(--theme-ink-radius)
+  );
+  animation: theme-ink-spread 460ms cubic-bezier(0.18, 0.73, 0.25, 1) both;
+}
+
+@keyframes theme-ink-spread {
+  from { --theme-ink-radius: 0px; }
+  to { --theme-ink-radius: var(--theme-ink-end); }
 }
 
 @property --ambient-color {
@@ -115,6 +147,7 @@ body {
 }
 
 .unit-hero {
+  color: rgb(var(--ph-navy-800));
   position: relative;
   isolation: isolate;
   margin-inline: calc(-1 * var(--unit-detail-gutter, 0px));
@@ -154,6 +187,25 @@ body {
 
 .unit-readings-banner > section {
   border-radius: 0;
+}
+
+.diagnostic-popover {
+  position: absolute;
+  top: calc(100% + 0.65rem);
+  left: 0;
+  z-index: 30;
+  width: min(24rem, calc(100vw - 2rem));
+}
+
+@media (max-width: 640px) {
+  .diagnostic-popover {
+    position: fixed;
+    top: auto;
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+  }
 }
 
 .unit-chart-grid {

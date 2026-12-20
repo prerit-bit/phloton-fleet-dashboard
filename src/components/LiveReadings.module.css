@@ -60,28 +60,6 @@
   --dial-halo: #e0e7eb;
 }
 
-:global(.dark) .flaskArea {
-  --dial-ring: #318e87;
-  --dial-halo: #254f50;
-  --dial-soft-ring: rgb(255 255 255 / 8%);
-  --dial-outer-ring: rgb(255 255 255 / 4%);
-}
-
-:global(.dark) .flaskArea[data-state="cold"] {
-  --dial-ring: #407cae;
-  --dial-halo: #293f5c;
-}
-
-:global(.dark) .flaskArea[data-state="hot"] {
-  --dial-ring: #b85c57;
-  --dial-halo: #623834;
-}
-
-:global(.dark) .flaskArea[data-state="unknown"] {
-  --dial-ring: #65778b;
-  --dial-halo: #3b4a5b;
-}
-
 .flaskDial {
   display: flex;
   flex-direction: column;
