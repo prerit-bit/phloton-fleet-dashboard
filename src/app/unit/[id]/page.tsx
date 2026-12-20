@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useParams } from "next/navigation";
+import LiveReadings from "@/components/LiveReadings";
 import {
   getAllVariables,
   type UnitSnapshot,
@@ -47,32 +48,6 @@ const CHART_COLORS = [
   "#06B6D4", "#D946EF", "#84CC16", "#0EA5E9", "#A855F7",
   "#E11D48", "#059669", "#7C3AED", "#DC2626", "#2563EB",
 ];
-
-// ─── Gauge circle ─────────────────────────────────────────────────────────────
-
-function GaugeCircle({ value, max, label, unit, color, alert }: {
-  value: number | null; max: number; label: string; unit: string; color: string; alert?: boolean;
-}) {
-  const pct = value !== null ? Math.min(100, (value / max) * 100) : 0;
-  const r = 40;
-  const circumference = 2 * Math.PI * r;
-  const strokeDashoffset = circumference - (pct / 100) * circumference;
-  const display = value !== null ? value.toFixed(1) : "--";
-
-  return (
-    <div className="flex flex-col items-center">
-      <svg width="100" height="100" viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r={r} fill="none" stroke="#E5E7EB" strokeWidth="8" />
-        <circle cx="50" cy="50" r={r} fill="none" stroke={alert ? "#EF4444" : color}
-          strokeWidth="8" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset}
-          strokeLinecap="round" transform="rotate(-90 50 50)" className="transition-all duration-700" />
-        <text x="50" y="46" textAnchor="middle" fill={alert ? "#EF4444" : "#1A1A2E"} fontSize="18" fontWeight="700">{display}</text>
-        <text x="50" y="62" textAnchor="middle" fill="#6B7280" fontSize="10">{unit}</text>
-      </svg>
-      <span className="mt-1 text-xs font-medium text-navy-200">{label}</span>
-    </div>
-  );
-}
 
 // ─── Format helpers ───────────────────────────────────────────────────────────
 
@@ -480,8 +455,6 @@ export default function UnitDetailPage() {
     );
   }
 
-  const tempAlert = unit.flaskTemp !== null && (unit.flaskTemp < 2 || unit.flaskTemp > 8);
-
   const rangeLabels: Record<TimeRange, string> = {
     "1h": "1 Hour", "6h": "6 Hours", "24h": "24 Hours",
     "7d": "7 Days", "30d": "30 Days", "all": "Lifetime",
@@ -524,15 +497,9 @@ export default function UnitDetailPage() {
         </div>
       </div>
 
-      {/* Gauges */}
-      <div className="rounded-xl border border-navy-100 bg-white p-6 shadow-sm">
-        <h2 className="mb-4 text-sm font-semibold text-navy-800 uppercase tracking-wide">Live Readings</h2>
-        <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
-          <GaugeCircle value={unit.batterySoC} max={100} label="Battery SoC" unit="%" color="#00C9A7" />
-          <GaugeCircle value={unit.batteryVoltage} max={16.8} label="Battery Voltage" unit="V" color="#3B82F6" />
-          <GaugeCircle value={unit.flaskTemp} max={15} label="Flask Temperature" unit="°C" color="#00C9A7" alert={tempAlert} />
-          <GaugeCircle value={unit.ambientTemp} max={55} label="Ambient Temperature" unit="°C" color="#F59E0B" />
-        </div>
+      <div>
+        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-navy-800">Live Readings</h2>
+        <LiveReadings unit={unit} />
       </div>
 
       {/* Time range + Variable selector */}
