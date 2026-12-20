@@ -7,6 +7,14 @@
 import { supabase } from "./supabase/client";
 import type { UnitSnapshot, HistoricalPoint } from "./anedya";
 
+// fault_status is a TEXT column, so "0" arrives as a string and `!== 0`
+// counted every healthy unit as faulted. Normalise numeric codes to numbers.
+function normFault(v: unknown): number | string | null {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : String(v);
+}
+
 // ─── Fleet snapshot from Supabase ────────────────────────────────────────────
 
 export async function getFleetSnapshotFromSupabase(): Promise<UnitSnapshot[]> {
@@ -29,7 +37,7 @@ export async function getFleetSnapshotFromSupabase(): Promise<UnitSnapshot[]> {
     batteryVoltage: row.battery_voltage,
     flaskTemp: row.flask_temp,
     ambientTemp: row.ambient_temp,
-    faultStatus: row.fault_status,
+    faultStatus: normFault(row.fault_status),
     location:
       row.latitude != null && row.longitude != null
         ? { lat: row.latitude, lng: row.longitude }
@@ -62,7 +70,7 @@ export async function getUnitSnapshotFromSupabase(
     batteryVoltage: data.battery_voltage,
     flaskTemp: data.flask_temp,
     ambientTemp: data.ambient_temp,
-    faultStatus: data.fault_status,
+    faultStatus: normFault(data.fault_status),
     location:
       data.latitude != null && data.longitude != null
         ? { lat: data.latitude, lng: data.longitude }
