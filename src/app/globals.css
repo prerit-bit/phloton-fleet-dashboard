@@ -4,7 +4,8 @@
 
 /* Preserve the ambient hero palette across both dashboard themes. */
 :root,
-.unit-hero {
+.unit-hero,
+.diagnostic-mobile-layer {
   color-scheme: light;
   --teal: #00C9A7;
   --ph-surface: 255 255 255;
@@ -195,6 +196,35 @@ body {
   left: 0;
   z-index: 30;
   width: min(24rem, calc(100vw - 2rem));
+}
+
+.diagnostic-mobile-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(0 0 0 / 50%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: diagnostic-backdrop-in 180ms ease-out;
+}
+
+@keyframes diagnostic-backdrop-in {
+  from {
+    background-color: transparent;
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+  to {
+    background-color: rgb(0 0 0 / 50%);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .diagnostic-mobile-layer {
+    animation: none;
+  }
 }
 
 @media (max-width: 640px) {

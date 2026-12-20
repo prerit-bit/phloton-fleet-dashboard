@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-20 - Mobile diagnostic backdrop
+
+- Dim the entire mobile dashboard by 50% and apply an 8 px Gaussian
+  blur while the diagnostic panel is open.
+- Keep diagnostic descriptions sharp, prevent background scrolling,
+  support tapping the backdrop to dismiss, and restore keyboard focus.
+- Fade in the backdrop over 180 ms, respecting reduced-motion settings.
+
 ## 2026-12-20 - Diagnostic descriptions and theme transition
 
 ### Added

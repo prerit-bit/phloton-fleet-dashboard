@@ -51,8 +51,11 @@ The shared unit-detail page at /unit/[id] includes the following changes:
   meanings of reported codes. The catalogue includes all 91 supplied
   codes, with a green Normal operation indicator for code zero.
   Multiple reported codes appear in a scrollable list that works on
-  mobile and desktop. The badge can display simultaneous codes when
-  they arrive in the snapshot's fault_status field.
+  mobile and desktop. On mobile, the panel opens above a full-screen
+  backdrop with 50% dimming and an 8 px Gaussian blur. Tapping the
+  backdrop or the close button dismisses the panel. The badge can
+  display simultaneous codes when they arrive in the snapshot's
+  fault_status field.
 - History supports 1H, 6H, 12H, 24H, 7D, 30D and All, with Lid Open and
   Battery Charging chart-marker toggles.
 - Text contrast, metric spacing and chart layout adapt across mobile,
