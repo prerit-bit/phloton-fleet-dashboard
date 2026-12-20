@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { useParams } from "next/navigation";
-import LiveReadings from "@/components/LiveReadings";
+import LiveReadings, { ambientColor } from "@/components/LiveReadings";
 import {
   getAllVariables,
   type UnitSnapshot,
@@ -104,7 +104,7 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
   const gradientId = `grad-${name.replace(/\s+/g, "-")}`;
 
   return (
-    <div className="rounded-xl border border-navy-100 bg-white p-5 shadow-sm">
+    <div className="rounded-xl border border-navy-100 bg-surface p-5 shadow-sm">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full" style={{ background: color }} />
@@ -121,7 +121,7 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
                 <stop offset="100%" stopColor={color} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+            <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--ph-navy-100))" />
             <XAxis
               dataKey="ts"
               type="number"
@@ -130,19 +130,19 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
               tickFormatter={(v: number) =>
                 formatChartTime(new Date(v).toISOString(), timeRange)
               }
-              tick={{ fontSize: 9, fill: "#6B7280" }}
+              tick={{ fontSize: 9, fill: "rgb(var(--ph-navy-200))" }}
               interval="preserveStartEnd"
               angle={needsAngle ? -35 : 0}
               textAnchor={needsAngle ? "end" : "middle"}
               height={needsAngle ? 50 : 30}
             />
-            <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} domain={["auto", "auto"]} width={45} />
+            <YAxis tick={{ fontSize: 10, fill: "rgb(var(--ph-navy-200))" }} domain={["auto", "auto"]} width={45} />
             <Tooltip
               content={({ active, payload }: any) => {
                 if (!active || !payload || payload.length === 0) return null;
                 const d = payload[0]?.payload;
                 return (
-                  <div className="rounded-lg border border-navy-100 bg-white px-3 py-2 shadow-lg min-w-[200px]">
+                  <div className="rounded-lg border border-navy-100 bg-surface px-3 py-2 shadow-lg min-w-[200px]">
                     <p className="text-[10px] text-navy-200 mb-0.5">{d?.fullTime}</p>
                     <p className="text-base font-bold text-navy-800">
                       {typeof d?.value === "number" ? d.value.toFixed(2) : "--"}
@@ -151,7 +151,7 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
                     {events.length > 0 && typeof d?.ts === "number" && (
                       <div className="mt-1 flex flex-wrap gap-x-3 text-[10px]">
                         {eventStateAt(events, d.ts).map(({ s, on }) => (
-                          <span key={s.kind} style={{ color: on ? s.color : "#9CA3AF" }}>
+                          <span key={s.kind} style={{ color: on ? s.color : "rgb(var(--ph-navy-200))" }}>
                             {s.label} {on ? s.onLabel : s.offLabel}
                           </span>
                         ))}
@@ -197,7 +197,7 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
             )}
             <Area type="monotone" dataKey="value" stroke={color} fill={`url(#${gradientId})`}
               strokeWidth={1.5} dot={false}
-              activeDot={{ r: 4, stroke: color, strokeWidth: 2, fill: "white" }} />
+              activeDot={{ r: 4, stroke: color, strokeWidth: 2, fill: "rgb(var(--ph-surface))" }} />
           </AreaChart>
         </ResponsiveContainer>
       ) : (
@@ -483,7 +483,7 @@ export default function UnitDetailPage() {
   if (accessDenied || !unit) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="max-w-md rounded-2xl border border-navy-100 bg-white p-10 text-center">
+        <div className="max-w-md rounded-2xl border border-navy-100 bg-surface p-10 text-center">
           <h1 className="text-lg font-bold text-navy-800">
             Unit {Number.isNaN(unitNumber) ? "" : unitNumber} not available
           </h1>
@@ -522,47 +522,47 @@ export default function UnitDetailPage() {
 
   return (
     <div className="space-y-6">
-      {/* Back + Header + Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <a href="/" className="flex h-9 w-9 items-center justify-center rounded-lg border border-navy-100 bg-white text-navy-200 transition hover:bg-navy-50">
-            <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-            </svg>
-          </a>
-          <div>
-            <h1 className="text-2xl font-bold text-navy-800">Phloton Unit {unitNumber}</h1>
-            <div className="mt-0.5 flex flex-wrap items-center gap-2">
-              <div className={`h-2 w-2 rounded-full ${unit.online ? "bg-emerald-400" : "bg-red-400"}`} />
-              <span className="text-sm text-navy-200">{unit.online ? "Online" : "Offline"}</span>
-              <span className={"rounded-full border px-2 py-0.5 text-[11px] font-medium " + (
-                diagnosticAlert
-                  ? "border-red-200 bg-red-50 text-red-600"
-                  : "border-navy-100 bg-white text-navy-800"
-              )}>
-                Diagnostic Code: {diagnosticCode ?? "—"}
-              </span>
+      <div className="unit-hero space-y-6"
+        style={{ "--ambient-color": ambientColor(currentLiveReadings?.ambientTemp ?? null) } as CSSProperties}>
+        {/* Back + Header + Actions */}
+        <div className="unit-hero-header flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-4">
+            <a href="/" className="flex h-9 w-9 items-center justify-center rounded-lg border border-navy-100 bg-surface text-navy-200 transition hover:bg-navy-50">
+              <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </a>
+            <div>
+              <h1 className="text-2xl font-bold text-navy-800">Phloton Unit {unitNumber}</h1>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                <div className={`h-2 w-2 rounded-full ${unit.online ? "bg-emerald-400" : "bg-red-400"}`} />
+                <span className="text-sm text-navy-200">{unit.online ? "Online" : "Offline"}</span>
+                <span className={"rounded-full border px-2 py-0.5 text-[11px] font-medium " + (
+                  diagnosticAlert
+                    ? "border-red-200 bg-red-50 text-red-600"
+                    : "border-navy-100 bg-surface text-navy-800"
+                )}>
+                  Diagnostic Code: {diagnosticCode ?? "—"}
+                </span>
+              </div>
             </div>
           </div>
+          <div className="flex items-center gap-2">
+            <button onClick={handleCsvExport} disabled={exporting !== null}
+              className="flex items-center gap-1.5 rounded-lg border border-navy-100 bg-surface px-3 py-2 text-xs font-medium text-navy-800 shadow-sm transition hover:bg-navy-50 disabled:opacity-50">
+              {exporting === "csv" ? <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal-200 border-t-teal-500" /> :
+                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>}
+              {exporting === "csv" ? "Exporting..." : "Download CSV"}
+            </button>
+            <button onClick={handlePdfReport} disabled={exporting !== null}
+              className="flex items-center gap-1.5 rounded-lg bg-teal-500 px-3 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-teal-600 disabled:opacity-50">
+              {exporting === "pdf" ? <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> :
+                <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>}
+              {exporting === "pdf" ? "Generating..." : "PDF Report"}
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={handleCsvExport} disabled={exporting !== null}
-            className="flex items-center gap-1.5 rounded-lg border border-navy-100 bg-white px-3 py-2 text-xs font-medium text-navy-800 shadow-sm transition hover:bg-navy-50 disabled:opacity-50">
-            {exporting === "csv" ? <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal-200 border-t-teal-500" /> :
-              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>}
-            {exporting === "csv" ? "Exporting..." : "Download CSV"}
-          </button>
-          <button onClick={handlePdfReport} disabled={exporting !== null}
-            className="flex items-center gap-1.5 rounded-lg bg-teal-500 px-3 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-teal-600 disabled:opacity-50">
-            {exporting === "pdf" ? <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> :
-              <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>}
-            {exporting === "pdf" ? "Generating..." : "PDF Report"}
-          </button>
-        </div>
-      </div>
 
-      <div>
-        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-navy-800">Live Readings</h2>
         <div className="unit-readings-banner">
           <LiveReadings
             unit={unit}
@@ -581,7 +581,7 @@ export default function UnitDetailPage() {
               aria-pressed={timeRange === range}
               onClick={() => setTimeRange(range)}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                timeRange === range ? "bg-teal-500 text-white" : "bg-white text-navy-200 border border-navy-100 hover:bg-navy-50"
+                timeRange === range ? "bg-teal-500 text-white" : "bg-surface text-navy-200 border border-navy-100 hover:bg-navy-50"
               }`}>
               {range === "all" ? "All" : range.toUpperCase()}
             </button>
@@ -591,7 +591,7 @@ export default function UnitDetailPage() {
           <span className="text-[11px] text-navy-200">{rangeLabels[timeRange]}</span>
           <button
             onClick={() => setShowVarPicker(!showVarPicker)}
-            className="flex items-center gap-1.5 rounded-lg border border-navy-100 bg-white px-3 py-1.5 text-xs font-medium text-navy-800 shadow-sm transition hover:bg-navy-50"
+            className="flex items-center gap-1.5 rounded-lg border border-navy-100 bg-surface px-3 py-1.5 text-xs font-medium text-navy-800 shadow-sm transition hover:bg-navy-50"
           >
             <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
@@ -615,10 +615,10 @@ export default function UnitDetailPage() {
                 aria-pressed={!hidden}
                 onClick={() => setHiddenEvents((h) => (hidden ? h.filter((k) => k !== marker.kind) : [...h, marker.kind]))}
                 className={"flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-medium transition " + (
-                  hidden ? "border-navy-100 bg-navy-50 text-navy-200" : "border-navy-100 bg-white text-navy-800 shadow-sm"
+                  hidden ? "border-navy-100 bg-navy-50 text-navy-200" : "border-navy-100 bg-surface text-navy-800 shadow-sm"
                 )}>
                 <span className="inline-block h-3 w-4 rounded-sm"
-                  style={{ background: hidden ? "#E5E7EB" : marker.color, opacity: hidden ? 1 : 0.35 }} />
+                  style={{ background: hidden ? "rgb(var(--ph-navy-100))" : marker.color, opacity: hidden ? 1 : 0.35 }} />
                 <span className="capitalize">{marker.label} {marker.onLabel}</span>
                 <span className="text-navy-200">({count})</span>
               </button>
@@ -629,7 +629,7 @@ export default function UnitDetailPage() {
 
       {/* Variable picker dropdown */}
       {showVarPicker && (
-        <div className="rounded-xl border border-navy-100 bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-navy-100 bg-surface p-4 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold text-navy-800">Select Variables to Chart</h3>
             <div className="flex gap-2">
@@ -647,10 +647,10 @@ export default function UnitDetailPage() {
                   className={`flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition ${
                     isSelected
                       ? "bg-teal-50 border border-teal-200 text-teal-800"
-                      : "bg-navy-50 border border-navy-100 text-navy-200 hover:bg-white"
+                      : "bg-navy-50 border border-navy-100 text-navy-200 hover:bg-surface"
                   }`}>
                   <div className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                    style={{ background: isSelected ? CHART_COLORS[i % CHART_COLORS.length] : "#D1D5DB" }} />
+                    style={{ background: isSelected ? CHART_COLORS[i % CHART_COLORS.length] : "rgb(var(--ph-navy-200))" }} />
                   {variableLabel(v.name)}
                 </button>
               );
@@ -705,14 +705,14 @@ export default function UnitDetailPage() {
       )}
 
       {selectedVars.length === 0 && !chartLoading && (
-        <div className="rounded-xl border border-navy-100 bg-white p-12 text-center">
+        <div className="rounded-xl border border-navy-100 bg-surface p-12 text-center">
           <p className="text-navy-200 text-sm">No variables selected. Click <strong>Variables</strong> above to pick which sensor data to view.</p>
         </div>
       )}
 
       {/* Map */}
       {unit.location && (
-        <div className="rounded-xl border border-navy-100 bg-white p-5 shadow-sm">
+        <div className="rounded-xl border border-navy-100 bg-surface p-5 shadow-sm">
           <h3 className="mb-4 text-sm font-semibold text-navy-800">Device Location</h3>
           <div className="h-[300px] rounded-lg overflow-hidden">
             <SingleUnitMapInline lat={unit.location.lat} lng={unit.location.lng} unitNumber={unitNumber} />

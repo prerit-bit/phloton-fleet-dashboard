@@ -84,7 +84,7 @@ function LoginForm() {
 
         <form
           onSubmit={handleSubmit}
-          className="space-y-4 rounded-2xl border border-navy-100 bg-white p-6 shadow-sm"
+          className="space-y-4 rounded-2xl border border-navy-100 bg-surface p-6 shadow-sm"
         >
           <div>
             <label
@@ -102,7 +102,7 @@ function LoginForm() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-lg border border-navy-100 bg-navy-50 py-2.5 pl-9 pr-3 text-sm text-navy-800 outline-none transition focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-100"
+                className="w-full rounded-lg border border-navy-100 bg-navy-50 py-2.5 pl-9 pr-3 text-sm text-navy-800 outline-none transition focus:border-teal-500 focus:bg-surface focus:ring-2 focus:ring-teal-100"
                 placeholder="you@company.com"
               />
             </div>
@@ -134,7 +134,7 @@ function LoginForm() {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-navy-100 bg-navy-50 py-2.5 pl-9 pr-3 text-sm text-navy-800 outline-none transition focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-100"
+                className="w-full rounded-lg border border-navy-100 bg-navy-50 py-2.5 pl-9 pr-3 text-sm text-navy-800 outline-none transition focus:border-teal-500 focus:bg-surface focus:ring-2 focus:ring-teal-100"
                 placeholder="••••••••"
               />
             </div>

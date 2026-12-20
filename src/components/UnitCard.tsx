@@ -65,7 +65,7 @@ export default function UnitCard({ unit }: { unit: UnitSnapshot }) {
   return (
     <a
       href={`/unit/${unit.unitNumber}`}
-      className="group block rounded-xl border border-navy-100 bg-white p-4 shadow-sm transition hover:shadow-md hover:border-teal-200"
+      className="group block rounded-xl border border-navy-100 bg-surface p-4 shadow-sm transition hover:shadow-md hover:border-teal-200"
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-3">

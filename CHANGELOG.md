@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-20 - Dark mode and banner refinement
+
+### Added
+- Persistent light/dark theme selection, using the system preference
+  until a user chooses a theme.
+
+### Changed
+- Theme-aware dashboard cards, navigation, charts, status indicators
+  and ambient gradients.
+- Extended the desktop ambient gradient behind the unit header to the
+  top ribbon, and increased the banner height to show every complete
+  flask ring, including at maximum cooling-pulse expansion.
+- Placed the mobile ambient, battery SoC and voltage readings below the
+  entire flask halo, and removed the redundant visible Live Readings
+  heading while preserving its accessible label.
+
+### Verification
+- Production build and local browser checks passed.
+- Verified theme persistence, desktop gradient coverage and full-ring
+  clearance from 320px to 2560px.
+
 ## 2026-12-20 - Unit dashboard redesign
 
 ### Added

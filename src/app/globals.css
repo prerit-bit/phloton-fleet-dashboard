@@ -3,14 +3,145 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
   --teal: #00C9A7;
-  --navy: #1A1A2E;
-  --offwhite: #F7F8FA;
+  --ph-surface: 255 255 255;
+  --ph-navy-50: 247 248 250;
+  --ph-navy-100: 229 231 235;
+  --ph-navy-200: 107 114 128;
+  --ph-navy-700: 45 45 68;
+  --ph-navy-800: 26 26 46;
+  --ph-navy-900: 15 15 26;
+  --ph-teal-50: 230 250 245;
+  --ph-teal-100: 178 240 227;
+  --ph-teal-200: 128 230 209;
+  --ph-teal-800: 0 102 82;
+  --ph-red-50: 254 242 242;
+  --ph-red-200: 254 202 202;
+  --ph-red-600: 220 38 38;
+  --ph-red-700: 185 28 28;
+  --ph-amber-50: 255 251 235;
+  --ph-amber-200: 253 230 138;
+  --ph-amber-600: 217 119 6;
+  --ph-amber-700: 180 83 9;
+  --ph-emerald-50: 236 253 245;
+  --ph-emerald-200: 167 243 208;
+  --ph-emerald-600: 5 150 105;
+  --ph-emerald-700: 4 120 87;
+  --ph-orange-50: 255 247 237;
+  --ph-orange-200: 254 215 170;
+  --ph-orange-600: 234 88 12;
+  --ph-orange-700: 194 65 12;
+  --ph-gray-50: 249 250 251;
+  --ph-gray-200: 229 231 235;
+  --ph-gray-400: 156 163 175;
+  --ph-gray-500: 107 114 128;
+
+  --ambient-base: #fff;
+  --ambient-start-strength: 40%;
+  --ambient-end-strength: 100%;
+  --ambient-sheen: rgb(255 255 255 / 58%);
+  --ambient-ink: #2b0d05;
+  --ambient-pill: rgb(255 255 255 / 57%);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --ph-surface: 24 33 46;
+  --ph-navy-50: 13 19 28;
+  --ph-navy-100: 47 60 77;
+  --ph-navy-200: 168 182 200;
+  --ph-navy-700: 211 222 235;
+  --ph-navy-800: 242 246 252;
+  --ph-navy-900: 252 254 255;
+  --ph-teal-50: 19 51 51;
+  --ph-teal-100: 27 75 70;
+  --ph-teal-200: 44 109 102;
+  --ph-teal-800: 173 245 229;
+  --ph-red-50: 57 28 37;
+  --ph-red-200: 115 55 66;
+  --ph-red-600: 252 132 141;
+  --ph-red-700: 254 159 166;
+  --ph-amber-50: 57 45 26;
+  --ph-amber-200: 119 90 34;
+  --ph-amber-600: 251 191 36;
+  --ph-amber-700: 252 211 77;
+  --ph-emerald-50: 18 56 46;
+  --ph-emerald-200: 42 116 88;
+  --ph-emerald-600: 83 217 163;
+  --ph-emerald-700: 118 232 185;
+  --ph-orange-50: 61 40 29;
+  --ph-orange-200: 126 69 36;
+  --ph-orange-600: 251 146 60;
+  --ph-orange-700: 253 186 116;
+  --ph-gray-50: 26 38 52;
+  --ph-gray-200: 62 81 102;
+  --ph-gray-400: 148 163 184;
+  --ph-gray-500: 168 182 200;
+
+  --ambient-base: #101823;
+  --ambient-start-strength: 18%;
+  --ambient-end-strength: 38%;
+  --ambient-sheen: rgb(255 255 255 / 7%);
+  --ambient-ink: #fff3e9;
+  --ambient-pill: rgb(255 255 255 / 10%);
 }
 
 body {
-  background-color: var(--offwhite);
-  color: var(--navy);
+  background-color: rgb(var(--ph-navy-50));
+  color: rgb(var(--ph-navy-800));
+}
+
+@property --ambient-color {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #D8E0E3;
+}
+
+.ambient-surface,
+.unit-hero {
+  --ambient-start: color-mix(in srgb, var(--ambient-color) var(--ambient-start-strength), var(--ambient-base));
+  --ambient-end: color-mix(in srgb, var(--ambient-color) var(--ambient-end-strength), var(--ambient-base));
+  --ambient-gradient:
+    radial-gradient(ellipse at 86% 0%, var(--ambient-sheen), transparent 70%),
+    linear-gradient(161deg, var(--ambient-start), var(--ambient-end));
+}
+
+.ambient-surface {
+  background-color: var(--ambient-color);
+  background-color: var(--ambient-end);
+  background-image: var(--ambient-gradient);
+  transition: --ambient-color 500ms ease, background-color 500ms ease;
+}
+
+@media (min-width: 901px) {
+  .unit-hero {
+    position: relative;
+    isolation: isolate;
+    margin-inline: calc(-1 * var(--unit-detail-gutter, 0px));
+    margin-top: -1.5rem;
+    padding: 1.5rem var(--unit-detail-gutter, 0px) 0;
+    background-color: var(--ambient-color);
+    background-color: var(--ambient-end);
+    background-image: var(--ambient-gradient);
+    transition: --ambient-color 500ms ease, background-color 500ms ease;
+  }
+
+  .unit-hero .ambient-surface {
+    background: transparent;
+  }
+
+  .unit-hero-header {
+    position: relative;
+    z-index: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-surface,
+  .unit-hero {
+    transition: none;
+  }
 }
 
 .unit-detail-width {
@@ -79,4 +210,27 @@ body {
 .unit-popup .status.offline {
   background: #FEE2E2;
   color: #DC2626;
+}
+
+/* Keep the map and its controls comfortable in the dark theme. */
+:root.dark .leaflet-tile-pane {
+  filter: invert(0.92) hue-rotate(180deg) brightness(0.78) saturate(0.65);
+}
+
+:root.dark .leaflet-popup-content-wrapper,
+:root.dark .leaflet-popup-tip,
+:root.dark .leaflet-control-zoom a {
+  background: rgb(var(--ph-surface));
+  color: rgb(var(--ph-navy-800));
+  border-color: rgb(var(--ph-navy-100));
+}
+
+:root.dark .unit-popup .status.online {
+  background: rgb(var(--ph-teal-50));
+  color: rgb(var(--ph-teal-800));
+}
+
+:root.dark .unit-popup .status.offline {
+  background: rgb(var(--ph-red-50));
+  color: rgb(var(--ph-red-600));
 }

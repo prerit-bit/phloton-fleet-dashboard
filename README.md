@@ -53,6 +53,15 @@ The shared unit-detail page at /unit/[id] includes the following changes:
 - Text contrast, metric spacing and chart layout adapt across mobile,
   desktop and wide-screen displays.
 
+- A light/dark theme toggle in the top ribbon remembers the selected
+  theme, and uses the system colour preference until the user chooses.
+  Dashboard cards, chart axes, controls and the ambient gradient adapt
+  to either theme.
+- On desktop the ambient-responsive gradient extends up to the top
+  ribbon behind the unit header. The flask rings are fully visible
+  throughout the cooling pulse, and on mobile the ambient, state of
+  charge and voltage readings clear the entire outer halo.
+
 The authenticated /api/live-readings endpoint validates unit ownership
 and obtains ambient temperature and heatsink fan status server-side from
 Anedya. It refreshes alongside the dashboard every 30 seconds. No database

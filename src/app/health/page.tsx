@@ -158,19 +158,19 @@ function IndicatorChart({ hiKey, spec }: { hiKey: string; spec: SeriesSpec }) {
       </div>
       <ResponsiveContainer width="100%" height={130}>
         <LineChart data={data} margin={{ top: 4, right: 8, left: 2, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-          <XAxis dataKey="label" tick={{ fontSize: 9, fill: "#94A3B8" }} interval="preserveStartEnd" minTickGap={24} />
-          <YAxis domain={[dMin, dMax]} tick={{ fontSize: 9, fill: "#94A3B8" }} width={58}
+          <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--ph-navy-100))" />
+          <XAxis dataKey="label" tick={{ fontSize: 9, fill: "rgb(var(--ph-navy-200))" }} interval="preserveStartEnd" minTickGap={24} />
+          <YAxis domain={[dMin, dMax]} tick={{ fontSize: 9, fill: "rgb(var(--ph-navy-200))" }} width={58}
             tickFormatter={(v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2))}
             label={{ value: meta?.axis ?? spec.unit ?? "", angle: -90, position: "insideLeft",
-                     style: { fontSize: 9, fill: "#64748B", textAnchor: "middle" } }} />
+                     style: { fontSize: 9, fill: "rgb(var(--ph-navy-200))", textAnchor: "middle" } }} />
           <Tooltip
-            contentStyle={{ fontSize: 11, borderRadius: 8, border: "1px solid #E2E8F0" }}
+            contentStyle={{ fontSize: 11, borderRadius: 8, border: "1px solid rgb(var(--ph-navy-100))", backgroundColor: "rgb(var(--ph-surface))", color: "rgb(var(--ph-navy-800))" }}
             formatter={(v: any) => [`${Number(v).toFixed(meta?.pct ? 1 : 3)}${unitSuffix}`, spec.label]}
           />
           {base !== null && base !== undefined && (
-            <ReferenceLine y={base} stroke="#64748B" strokeDasharray="4 3" strokeWidth={1}
-              label={{ value: "baseline", position: "insideTopLeft", fontSize: 8, fill: "#64748B" }} />
+            <ReferenceLine y={base} stroke="rgb(var(--ph-navy-200))" strokeDasharray="4 3" strokeWidth={1}
+              label={{ value: "baseline", position: "insideTopLeft", fontSize: 8, fill: "rgb(var(--ph-navy-200))" }} />
           )}
           {thrInView && (
             <ReferenceLine y={thr as number} stroke="#EF4444" strokeDasharray="5 3" strokeWidth={1}
@@ -230,14 +230,14 @@ export default function HealthPage() {
             {computedAt ? new Date(computedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "…"}
           </p>
         </div>
-        <Link href="/" className="rounded-lg border border-navy-100 bg-white px-4 py-2 text-sm font-medium text-navy-800 hover:bg-gray-50">
+        <Link href="/" className="rounded-lg border border-navy-100 bg-surface px-4 py-2 text-sm font-medium text-navy-800 hover:bg-gray-50">
           ← Fleet overview
         </Link>
       </div>
 
       {/* Fleet ranking chart */}
       {fleetData.length > 0 && (
-        <section className="mb-6 rounded-2xl border border-navy-100 bg-white p-6 shadow-sm">
+        <section className="mb-6 rounded-2xl border border-navy-100 bg-surface p-6 shadow-sm">
           <h2 className="text-sm font-bold uppercase tracking-wide text-navy-200">Fleet health ranking</h2>
           <p className="mt-1 text-xs text-navy-200">
             Each bar is one unit; taller is healthier. Bar colour repeats the action tier, and the dashed lines are the
@@ -247,12 +247,12 @@ export default function HealthPage() {
           <div className="mt-4">
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={fleetData} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                <XAxis dataKey="unit" tick={{ fontSize: 10, fill: "#64748B" }} />
-                <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "#94A3B8" }} width={58}
+                <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--ph-navy-100))" vertical={false} />
+                <XAxis dataKey="unit" tick={{ fontSize: 10, fill: "rgb(var(--ph-navy-200))" }} />
+                <YAxis domain={[0, 100]} tick={{ fontSize: 10, fill: "rgb(var(--ph-navy-200))" }} width={58}
                   label={{ value: "Health score (0–100)", angle: -90, position: "insideLeft",
-                           style: { fontSize: 10, fill: "#64748B", textAnchor: "middle" } }} />
-                <Tooltip cursor={{ fill: "#F8FAFC" }} contentStyle={{ fontSize: 11, borderRadius: 8, border: "1px solid #E2E8F0" }}
+                           style: { fontSize: 10, fill: "rgb(var(--ph-navy-200))", textAnchor: "middle" } }} />
+                <Tooltip cursor={{ fill: "#F8FAFC" }} contentStyle={{ fontSize: 11, borderRadius: 8, border: "1px solid rgb(var(--ph-navy-100))", backgroundColor: "rgb(var(--ph-surface))", color: "rgb(var(--ph-navy-800))" }}
                   formatter={(v: any) => [`${v} / 100`, "Health score"]} />
                 <ReferenceLine y={85} stroke="#10B981" strokeDasharray="4 3" strokeWidth={1}
                   label={{ value: "nominal", position: "right", fontSize: 8, fill: "#10B981" }} />
@@ -270,7 +270,7 @@ export default function HealthPage() {
       )}
 
       {/* What the score signifies */}
-      <section className="mb-6 rounded-2xl border border-navy-100 bg-white p-6 shadow-sm">
+      <section className="mb-6 rounded-2xl border border-navy-100 bg-surface p-6 shadow-sm">
         <h2 className="text-sm font-bold uppercase tracking-wide text-navy-200">What the score signifies</h2>
         <p className="mt-2 text-sm text-navy-800">
           Each unit gets a <span className="font-semibold">0–100 score describing its current state</span>: how far its
@@ -291,7 +291,7 @@ export default function HealthPage() {
       </section>
 
       {/* How health is measured */}
-      <section className="mb-6 rounded-2xl border border-navy-100 bg-white p-6 shadow-sm">
+      <section className="mb-6 rounded-2xl border border-navy-100 bg-surface p-6 shadow-sm">
         <h2 className="text-sm font-bold uppercase tracking-wide text-navy-200">How we measure it</h2>
         <p className="mt-2 text-sm text-navy-800">
           Seven physical health indicators are computed for every unit, every day, from its raw telemetry. Each is
@@ -335,7 +335,7 @@ export default function HealthPage() {
             const charts = chartedIndicators(r);
             const isOpen = !!open[r.unit_number];
             return (
-              <div key={r.unit_number} className="rounded-xl border border-navy-100 bg-white p-4 shadow-sm">
+              <div key={r.unit_number} className="rounded-xl border border-navy-100 bg-surface p-4 shadow-sm">
                 <div className="flex flex-wrap items-center gap-3">
                   <span className={`h-2.5 w-2.5 rounded-full ${meta.dot}`} />
                   <Link href={`/unit/${r.unit_number}`} className="text-sm font-bold text-navy-800 hover:underline">

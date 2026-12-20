@@ -28,7 +28,7 @@ function finiteReading(value: number | null): number | null {
   return value !== null && Number.isFinite(value) ? value : null;
 }
 
-function ambientColor(value: number | null): string {
+export function ambientColor(value: number | null): string {
   if (value === null) return "#D8E0E3";
 
   const temperature = Math.max(10, Math.min(45, value));
@@ -117,7 +117,7 @@ export default function LiveReadings({
   const difference = temperatureDifference(ambient, flask);
 
   return (
-    <section aria-label="Live readings" className={styles.card}
+    <section aria-label="Live readings" className={styles.card + " ambient-surface"}
       style={{ "--ambient-color": ambientColor(ambient) } as CSSProperties}>
       <div className={styles.flaskArea} data-state={state} data-cooling={coolingActive ? "active" : "idle"}>
         <div className={styles.flaskDial}>

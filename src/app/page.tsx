@@ -128,13 +128,13 @@ export default function DashboardPage() {
           )}
           <Link
             href="/health"
-            className="rounded-lg border border-navy-100 bg-white px-3 py-2 text-sm font-medium text-navy-800 shadow-sm transition hover:bg-navy-50 active:scale-95"
+            className="rounded-lg border border-navy-100 bg-surface px-3 py-2 text-sm font-medium text-navy-800 shadow-sm transition hover:bg-navy-50 active:scale-95"
           >
             Fleet health
           </Link>
           <button
             onClick={handleFleetCsv}
-            className="rounded-lg border border-navy-100 bg-white px-3 py-2 text-sm font-medium text-navy-800 shadow-sm transition hover:bg-navy-50 active:scale-95"
+            className="rounded-lg border border-navy-100 bg-surface px-3 py-2 text-sm font-medium text-navy-800 shadow-sm transition hover:bg-navy-50 active:scale-95"
           >
             Export CSV
           </button>
@@ -169,7 +169,7 @@ export default function DashboardPage() {
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 filter === opt.key
                   ? "bg-teal-500 text-white shadow-sm"
-                  : "bg-white text-navy-200 border border-navy-100 hover:bg-navy-50"
+                  : "bg-surface text-navy-200 border border-navy-100 hover:bg-navy-50"
               }`}
             >
               {opt.label}
@@ -187,7 +187,7 @@ export default function DashboardPage() {
         </div>
 
         {filtered.length === 0 ? (
-          <div className="rounded-xl border border-navy-100 bg-white p-12 text-center">
+          <div className="rounded-xl border border-navy-100 bg-surface p-12 text-center">
             {units.length === 0 ? (
               <p className="text-navy-200">
                 No devices are assigned to your account yet. Contact{" "}

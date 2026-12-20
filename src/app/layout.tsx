@@ -4,6 +4,8 @@ import "./globals.css";
 import { createServerSupabase } from "@/lib/supabase/server";
 import UserMenu from "@/components/UserMenu";
 import DashboardWidth from "@/components/DashboardWidth";
+import ThemeToggle from "@/components/ThemeToggle";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
 // Pages that should render bare (no app chrome) regardless of session
 // — login + password-recovery (a recovery session is authenticated but
@@ -29,8 +31,9 @@ export default async function RootLayout({
   const showChrome = !!user && !BARE_PATHS.has(pathname);
 
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link
           rel="stylesheet"
           href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -41,8 +44,8 @@ export default async function RootLayout({
         {showChrome ? (
           <>
             {/* Top nav (signed-in) */}
-            <nav className="sticky top-0 z-50 border-b border-navy-100 bg-white/80 backdrop-blur-md">
-              <DashboardWidth as="div" className="flex items-center justify-between py-3">
+            <nav className="sticky top-0 z-50 border-b border-navy-100 bg-surface/80 backdrop-blur-md">
+              <DashboardWidth as="div" className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <a href="/" className="flex items-center gap-2">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500">
                     <span className="text-sm font-bold text-white">P</span>
@@ -52,7 +55,10 @@ export default async function RootLayout({
                     <span className="font-normal text-navy-200">Dashboard</span>
                   </span>
                 </a>
-                <UserMenu email={user?.email ?? ""} />
+                <div className="flex items-center gap-2 sm:gap-3">
+                  <ThemeToggle />
+                  <UserMenu email={user?.email ?? ""} />
+                </div>
               </DashboardWidth>
             </nav>
             <DashboardWidth as="main" className="py-6">
@@ -60,8 +66,12 @@ export default async function RootLayout({
             </DashboardWidth>
           </>
         ) : (
-          // Unauthenticated (e.g. /login) — render bare, no app chrome.
-          children
+          <>
+            <div className="fixed right-4 top-4 z-50">
+              <ThemeToggle />
+            </div>
+            {children}
+          </>
         )}
       </body>
     </html>

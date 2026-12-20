@@ -80,7 +80,7 @@ function ResetForm() {
 
         <form
           onSubmit={submit}
-          className="space-y-4 rounded-2xl border border-navy-100 bg-white p-6 shadow-sm"
+          className="space-y-4 rounded-2xl border border-navy-100 bg-surface p-6 shadow-sm"
         >
           {!ready && !done && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">
@@ -104,7 +104,7 @@ function ResetForm() {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-navy-100 bg-navy-50 py-2.5 pl-9 pr-3 text-sm text-navy-800 outline-none transition focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-100"
+                className="w-full rounded-lg border border-navy-100 bg-navy-50 py-2.5 pl-9 pr-3 text-sm text-navy-800 outline-none transition focus:border-teal-500 focus:bg-surface focus:ring-2 focus:ring-teal-100"
                 placeholder="••••••••"
               />
             </div>
@@ -126,7 +126,7 @@ function ResetForm() {
                 autoComplete="new-password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
-                className="w-full rounded-lg border border-navy-100 bg-navy-50 py-2.5 pl-9 pr-3 text-sm text-navy-800 outline-none transition focus:border-teal-500 focus:bg-white focus:ring-2 focus:ring-teal-100"
+                className="w-full rounded-lg border border-navy-100 bg-navy-50 py-2.5 pl-9 pr-3 text-sm text-navy-800 outline-none transition focus:border-teal-500 focus:bg-surface focus:ring-2 focus:ring-teal-100"
                 placeholder="••••••••"
               />
             </div>

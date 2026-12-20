@@ -14,27 +14,16 @@
   font-display: swap;
 }
 
-@property --ambient-color {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #D8E0E3;
-}
-
 .card {
   container-type: inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(42%, 46rem)) minmax(0, 1fr);
   align-items: center;
   overflow: hidden;
   isolation: isolate;
   border-radius: 1rem;
-  color: #2b0d05;
+  color: var(--ambient-ink);
   font-family: "Phloton Outfit", Arial, sans-serif;
-  background-color: var(--ambient-color);
-  background-image:
-    radial-gradient(ellipse at 86% 0%, rgb(255 255 255 / 58%), transparent 70%),
-    linear-gradient(161deg, color-mix(in srgb, var(--ambient-color), #fff 60%), var(--ambient-color));
-  transition: --ambient-color 500ms ease, background-color 500ms ease;
 }
 
 .flaskArea {
@@ -42,10 +31,12 @@
   --dial-end: #06464a;
   --dial-ring: #9bdfd3;
   --dial-halo: #cee9df;
+  --dial-soft-ring: rgb(255 255 255 / 52%);
+  --dial-outer-ring: rgb(255 255 255 / 25%);
   position: relative;
   display: grid;
   place-items: center;
-  min-height: clamp(16rem, 28cqw, 25rem);
+  min-height: 0;
 }
 
 .flaskArea[data-state="cold"] {
@@ -69,13 +60,35 @@
   --dial-halo: #e0e7eb;
 }
 
+:global(.dark) .flaskArea {
+  --dial-ring: #318e87;
+  --dial-halo: #254f50;
+  --dial-soft-ring: rgb(255 255 255 / 8%);
+  --dial-outer-ring: rgb(255 255 255 / 4%);
+}
+
+:global(.dark) .flaskArea[data-state="cold"] {
+  --dial-ring: #407cae;
+  --dial-halo: #293f5c;
+}
+
+:global(.dark) .flaskArea[data-state="hot"] {
+  --dial-ring: #b85c57;
+  --dial-halo: #623834;
+}
+
+:global(.dark) .flaskArea[data-state="unknown"] {
+  --dial-ring: #65778b;
+  --dial-halo: #3b4a5b;
+}
+
 .flaskDial {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: clamp(0.5rem, 1.5cqw, 1.25rem);
-  width: min(70%, 21rem);
+  width: var(--dial-size);
   aspect-ratio: 1;
   padding: 0.75rem;
   border-radius: 50%;
@@ -84,8 +97,8 @@
   box-shadow:
     0 0 0 clamp(0.5rem, 0.7cqw, 0.9rem) var(--dial-ring),
     0 0 0 clamp(1.4rem, 2.9cqw, 3.8rem) var(--dial-halo),
-    0 0 0 clamp(2.5rem, 5.7cqw, 7.4rem) rgb(255 255 255 / 52%),
-    0 0 0 clamp(3.6rem, 8.5cqw, 10.7rem) rgb(255 255 255 / 25%);
+    0 0 0 clamp(2.5rem, 5.7cqw, 7.4rem) var(--dial-soft-ring),
+    0 0 0 var(--dial-outer-spread) var(--dial-outer-ring);
   text-align: center;
   transition: background 400ms ease, box-shadow 400ms ease;
 }
@@ -226,7 +239,7 @@
   max-width: 100%;
   padding: 0.65rem 0.85rem;
   border-radius: 999px;
-  background: rgb(255 255 255 / 57%);
+  background: var(--ambient-pill);
   font-size: clamp(0.68rem, 1.3cqw, 1rem);
   font-weight: 600;
   line-height: 1.2;
@@ -239,23 +252,41 @@
   flex: none;
 }
 
+@media (min-width: 901px) {
+  .card {
+    --dial-size: min(22.4vw, 21rem);
+    --dial-outer-spread: clamp(3.6rem, 8.5vw, 10.7rem);
+    --halo-top-overlap: clamp(2.25rem, 5vw, 5.5rem);
+    /* The cooling animation expands the dial and all its rings by up to 4%. */
+    --halo-pulse-radius: calc((var(--dial-size) + 2 * var(--dial-outer-spread)) * 0.02);
+    overflow: visible;
+    padding-block-start: max(0px, calc(var(--dial-outer-spread) + var(--halo-pulse-radius) - var(--halo-top-overlap)));
+    padding-block-end: calc(var(--dial-outer-spread) + var(--halo-pulse-radius) + 1rem);
+  }
+}
+
 @media (max-width: 900px) {
   .card {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .flaskArea {
-    min-height: clamp(17rem, 42cqw, 22rem);
+    /* Size the rings to fit even the narrowest phone, then reserve their
+       full vertical extent, including room for the cooling pulse. */
+    --dial-size: min(clamp(13.5rem, 32cqw, 19rem), calc(100cqw - 5rem));
+    --mobile-halo-spread: min(4.3rem, max(1.8rem, calc((100cqw - var(--dial-size)) / 2 - 0.75rem)));
+    --dial-outer-spread: var(--mobile-halo-spread);
+    min-height: 0;
+    padding-block: calc(var(--mobile-halo-spread) + 1rem);
   }
 
   .flaskDial {
-    width: clamp(13.5rem, 32cqw, 19rem);
     gap: clamp(0.8rem, 1.6cqw, 1.1rem);
     box-shadow:
-      0 0 0 0.45rem var(--dial-ring),
-      0 0 0 1.6rem var(--dial-halo),
-      0 0 0 3rem rgb(255 255 255 / 52%),
-      0 0 0 4.3rem rgb(255 255 255 / 25%);
+      0 0 0 calc(var(--mobile-halo-spread) * 0.105) var(--dial-ring),
+      0 0 0 calc(var(--mobile-halo-spread) * 0.372) var(--dial-halo),
+      0 0 0 calc(var(--mobile-halo-spread) * 0.698) var(--dial-soft-ring),
+      0 0 0 var(--mobile-halo-spread) var(--dial-outer-ring);
   }
 
   .flaskDial .metricLabel {

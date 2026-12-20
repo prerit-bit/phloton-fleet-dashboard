@@ -16,7 +16,7 @@ function StatCard({
   icon?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-navy-100 bg-white p-4 shadow-sm">
+    <div className="rounded-xl border border-navy-100 bg-surface p-4 shadow-sm">
       <div className="flex items-center justify-between">
         <p className="text-[11px] font-medium uppercase tracking-wide text-navy-200">
           {label}

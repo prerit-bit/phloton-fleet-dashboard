@@ -111,7 +111,7 @@ export default function FleetMap({ units }: { units: UnitSnapshot[] }) {
         <div class="unit-popup" style="min-width: 140px; font-family: system-ui;">
           <h3>Unit ${unit.unitNumber}</h3>
           <span class="status ${statusClass}">${statusLabel}</span>
-          <div style="margin-top: 8px; font-size: 12px; color: #6B7280; line-height: 1.6;">
+          <div style="margin-top: 8px; font-size: 12px; color: rgb(var(--ph-navy-200)); line-height: 1.6;">
             <div><strong>Flask:</strong> ${temp}</div>
             <div><strong>Battery:</strong> ${battery}</div>
           </div>
