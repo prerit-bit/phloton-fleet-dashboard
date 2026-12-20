@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
-import type { UnitSnapshot } from "@/lib/anedya";
+import type { UnitSnapshot } from "@/lib/anedya-config";
 import { getFleetSnapshotFromSupabase } from "@/lib/supabase-data";
 import UnitCard from "@/components/UnitCard";
 import FleetStats from "@/components/FleetStats";
@@ -15,6 +15,13 @@ const FleetMap = dynamic(() => import("@/components/FleetMap"), { ssr: false });
 
 const REFRESH_INTERVAL = 30_000; // 30 seconds
 
+// Excursion = flask out of 2–8 °C on a unit that reported in the last 24 h
+// (months-old readings from dead units are not live alerts).
+function isTempAlert(u: UnitSnapshot): boolean {
+  const recent = u.lastUpdated !== null && u.lastUpdated >= Date.now() / 1000 - 24 * 3600;
+  return recent && u.flaskTemp !== null && (u.flaskTemp < 2 || u.flaskTemp > 8);
+}
+
 export default function DashboardPage() {
   const [units, setUnits] = useState<UnitSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,7 +30,7 @@ export default function DashboardPage() {
 
   const handleFleetCsv = useCallback(() => {
     if (units.length === 0) return;
-    const header = "Unit,Status,Flask Temp (°C),Battery SoC (%),Battery Voltage (V),Ambient Temp (°C),Fault,Latitude,Longitude,Last Updated (IST)";
+    const header = "Unit,Status,Flask Temp (°C),Battery SoC (%),Battery Voltage (V),Heat Sink Temp (°C),Fault,Latitude,Longitude,Last Updated (IST)";
     const rows = units.map((u) => {
       const lastUpdated = u.lastUpdated
         ? new Date(u.lastUpdated * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
@@ -71,8 +78,7 @@ export default function DashboardPage() {
   const filtered = units.filter((u) => {
     if (filter === "online") return u.online === true;
     if (filter === "offline") return u.online === false;
-    if (filter === "alert")
-      return u.flaskTemp !== null && (u.flaskTemp < 2 || u.flaskTemp > 8);
+    if (filter === "alert") return isTempAlert(u);
     return true;
   });
 
@@ -83,9 +89,7 @@ export default function DashboardPage() {
     {
       key: "alert",
       label: "Alerts",
-      count: units.filter(
-        (u) => u.flaskTemp !== null && (u.flaskTemp < 2 || u.flaskTemp > 8)
-      ).length,
+      count: units.filter(isTempAlert).length,
     },
   ];
 

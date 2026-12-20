@@ -89,7 +89,7 @@ Even though your dashboard runs on a self-hosted VPS, you need a small Vercel de
 1. Push to GitHub
 2. Import the repo on [vercel.com](https://vercel.com)
 3. Add the same environment variables in Vercel → Settings → Environment Variables:
-   - `NEXT_PUBLIC_ANEDYA_API_KEY`
+   - `ANEDYA_API_KEY` (server-only; never give it a `NEXT_PUBLIC_` name)
    - `NEXT_PUBLIC_NODES_ID`
    - `NEXT_PUBLIC_VARIABLES_IDENTIFIER`
    - `NEXT_PUBLIC_SUPABASE_URL`

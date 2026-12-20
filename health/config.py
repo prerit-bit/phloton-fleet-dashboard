@@ -37,7 +37,7 @@ def _get(*names: str) -> str:
     raise KeyError(f"none of {names} set in env or .env.local")
 
 
-API_KEY = _get("ANEDYA_API_KEY", "NEXT_PUBLIC_ANEDYA_API_KEY")
+API_KEY = _get("ANEDYA_API_KEY")  # server-only name; never NEXT_PUBLIC_
 SUPABASE_URL = _get("NEXT_PUBLIC_SUPABASE_URL")
 SUPABASE_SERVICE_KEY = _get("SUPABASE_SERVICE_ROLE_KEY")
 

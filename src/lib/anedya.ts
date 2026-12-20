@@ -6,16 +6,37 @@
  *   - POST https://api.anedya.io/v1/...
  *   - Auth: Bearer <API_KEY>
  *   - Body: JSON with node IDs and variable identifiers
+ *
+ * SERVER-ONLY. Import this from API routes, the sync scripts and other
+ * server code, never from a "use client" module: browser code gets Anedya
+ * data through /api/telemetry and /api/events, and takes types and the
+ * variable list from ./anedya-config.
  */
+
+import {
+  getVariablesConfig,
+  getAllVariables,
+  type LatestDataResult,
+  type UnitSnapshot,
+  type HistoricalPoint,
+} from "./anedya-config";
+
+// Server code keeps importing types and config helpers from here.
+export * from "./anedya-config";
 
 const BASE_URL = "https://api.anedya.io/v1";
 
 function getApiKey(): string {
-  // Server-only ANEDYA_API_KEY preferred; the NEXT_PUBLIC_ fallback predates
-  // the /api/telemetry proxy and ships to the browser bundle — it exists only
-  // until every consumer (sync scripts, GH Actions) migrates. New code paths
-  // run server-side and should never expose the key.
-  return process.env.ANEDYA_API_KEY || process.env.NEXT_PUBLIC_ANEDYA_API_KEY || "";
+  // Read at request time from a server-only variable. Never give the key a
+  // NEXT_PUBLIC_ name: Next.js inlines those as literals into the JS it
+  // builds, browser chunks included.
+  const key = process.env.ANEDYA_API_KEY;
+  if (!key) {
+    throw new Error(
+      "ANEDYA_API_KEY is not set (server-only; browser code must go through /api/telemetry)"
+    );
+  }
+  return key;
 }
 
 export function getNodesConfig(): Record<string, string> {
@@ -24,49 +45,6 @@ export function getNodesConfig(): Record<string, string> {
   } catch {
     return {};
   }
-}
-
-function getVariablesConfig(): Record<
-  string,
-  { identifier: string; name: string }
-> {
-  try {
-    return JSON.parse(process.env.NEXT_PUBLIC_VARIABLES_IDENTIFIER || "{}");
-  } catch {
-    return {};
-  }
-}
-
-// ─── Types ─────────────────────────────────────────────────────────────────
-
-export interface UnitStatus {
-  unitNumber: number;
-  nodeId: string;
-  online: boolean | null;
-}
-
-export interface LatestDataResult {
-  isSuccess: boolean;
-  data: number | Record<string, number> | null;
-  timestamp: number | null;
-}
-
-export interface UnitSnapshot {
-  unitNumber: number;
-  nodeId: string;
-  online: boolean | null;
-  batterySoC: number | null;
-  batteryVoltage: number | null;
-  flaskTemp: number | null;
-  ambientTemp: number | null;
-  faultStatus: number | string | null;
-  location: { lat: number; lng: number } | null;
-  lastUpdated: number | null;
-}
-
-export interface HistoricalPoint {
-  datetime: string;
-  value: number;
 }
 
 // ─── Low-level API calls ───────────────────────────────────────────────────
@@ -79,6 +57,7 @@ export async function apiPost(endpoint: string, body: object): Promise<any> {
   // retry/backoff × ~150 calls made the snapshot job crawl and starve.
   // The sensor_readings fallback covers latest-endpoint failures anyway.
   const MAX_ATTEMPTS = 2;
+  const authorization = `Bearer ${getApiKey()}`; // missing key: fail once, no retry
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
       const res = await fetch(`${BASE_URL}${endpoint}`, {
@@ -86,7 +65,7 @@ export async function apiPost(endpoint: string, body: object): Promise<any> {
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
-          Authorization: `Bearer ${getApiKey()}`,
+          Authorization: authorization,
         },
         body: JSON.stringify(body),
         cache: "no-store",
@@ -293,16 +272,6 @@ export function getNodeId(unitNumber: number): string {
   return nodes[`node_${unitNumber}`] || "";
 }
 
-export function getVariableIdentifier(variableKey: string): string {
-  const vars = getVariablesConfig();
-  return vars[variableKey]?.identifier || "";
-}
-
-export function getVariableName(variableKey: string): string {
-  const vars = getVariablesConfig();
-  return vars[variableKey]?.name || variableKey;
-}
-
 /**
  * Fetches a full snapshot for one unit — status, all gauges, GPS.
  * Used to populate the fleet dashboard cards and map markers.
@@ -354,18 +323,6 @@ export async function getFleetSnapshot(): Promise<UnitSnapshot[]> {
     unitNumbers.map((n) => getUnitSnapshot(n))
   );
   return snapshots;
-}
-
-/**
- * Returns all variable keys and their configs for iteration.
- */
-export function getAllVariables(): { key: string; identifier: string; name: string }[] {
-  const vars = getVariablesConfig();
-  return Object.entries(vars).map(([key, val]) => ({
-    key,
-    identifier: val.identifier,
-    name: val.name,
-  }));
 }
 
 /**

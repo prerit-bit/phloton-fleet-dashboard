@@ -7,7 +7,7 @@ import {
   getAllVariables,
   type UnitSnapshot,
   type HistoricalPoint,
-} from "@/lib/anedya";
+} from "@/lib/anedya-config";
 import {
   getUnitSnapshotFromSupabase,
   type Bucket,
@@ -258,8 +258,13 @@ export default function UnitDetailPage() {
   const unitNumber = parseInt(params.id as string);
 
   const [unit, setUnit] = useState<UnitSnapshot | null>(null);
-  const [coolingUnit, setCoolingUnit] = useState<number | null>(null);
-  const isUnitOnline = unit?.unitNumber === unitNumber && unit.online === true;
+  const [liveReadings, setLiveReadings] = useState<{
+    unitNumber: number;
+    ambientTemp: number | null;
+    coolingActive: boolean;
+  } | null>(null);
+  const hasUnitSnapshot = unit?.unitNumber === unitNumber;
+  const isUnitOnline = hasUnitSnapshot && unit.online === true;
   const [loading, setLoading] = useState(true);
   const [accessDenied, setAccessDenied] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>("24h");
@@ -383,39 +388,46 @@ export default function UnitDetailPage() {
     return () => clearInterval(interval);
   }, [fetchSnapshot]);
 
-  // Cooling state follows the current heatsink-fan telemetry, independently
-  // of the selected chart history window.
+  // The legacy snapshot ambientTemp is the heatsink temperature. Fetch the
+  // separately reported ambient temperature and heatsink fan state together,
+  // independently of the selected history window.
   useEffect(() => {
-    setCoolingUnit(null);
-    if (!isUnitOnline) return;
+    setLiveReadings(null);
+    if (!hasUnitSnapshot) return;
 
     let request: AbortController | null = null;
-    const refreshCooling = async () => {
+    const refreshLiveReadings = async () => {
       request?.abort();
       const controller = new AbortController();
       request = controller;
 
       try {
-        const response = await fetch("/api/cooling-status?unit=" + unitNumber, {
+        const response = await fetch("/api/live-readings?unit=" + unitNumber, {
           signal: controller.signal,
           cache: "no-store",
         });
         const result = response.ok ? await response.json() : null;
         if (!controller.signal.aborted) {
-          setCoolingUnit(result?.active === true ? unitNumber : null);
+          setLiveReadings({
+            unitNumber,
+            ambientTemp: typeof result?.ambientTemp === "number" && Number.isFinite(result.ambientTemp)
+              ? result.ambientTemp
+              : null,
+            coolingActive: result?.coolingActive === true,
+          });
         }
       } catch {
-        if (!controller.signal.aborted) setCoolingUnit(null);
+        if (!controller.signal.aborted) setLiveReadings(null);
       }
     };
 
-    void refreshCooling();
-    const timer = setInterval(refreshCooling, REFRESH_INTERVAL);
+    void refreshLiveReadings();
+    const timer = setInterval(refreshLiveReadings, REFRESH_INTERVAL);
     return () => {
       clearInterval(timer);
       request?.abort();
     };
-  }, [isUnitOnline, unitNumber]);
+  }, [hasUnitSnapshot, isUnitOnline, unitNumber]);
 
   const handleCsvExport = useCallback(async () => {
     if (!unit) return;
@@ -497,6 +509,7 @@ export default function UnitDetailPage() {
     );
   }
 
+  const currentLiveReadings = liveReadings?.unitNumber === unitNumber ? liveReadings : null;
   const diagnosticCode = unit.faultStatus == null || String(unit.faultStatus).trim() === ""
     ? null
     : unit.faultStatus;
@@ -551,7 +564,11 @@ export default function UnitDetailPage() {
       <div>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-navy-800">Live Readings</h2>
         <div className="unit-readings-banner">
-          <LiveReadings unit={unit} coolingActive={isUnitOnline && coolingUnit === unitNumber} />
+          <LiveReadings
+            unit={unit}
+            ambientTemp={currentLiveReadings?.ambientTemp ?? null}
+            coolingActive={isUnitOnline && currentLiveReadings?.coolingActive === true}
+          />
         </div>
       </div>
 

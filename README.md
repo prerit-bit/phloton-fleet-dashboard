@@ -1,0 +1,71 @@
+# Phloton fleet dashboard
+
+Web dashboard for Phloton's battery-powered vaccine carriers, live at
+[app.phloton.com](https://app.phloton.com). Each carrier keeps a flask at
+2–8 °C and reports flask and ambient temperature, battery state, location
+and faults over 4G. Customers see the live state and history of their own
+units, with CSV exports and unit reports; admins see the whole fleet. A
+daily job scores each unit's health.
+
+## Stack
+
+- **Next.js 14** (App Router), deployed on Vercel.
+- **Supabase** (Postgres and Auth). Row-level security limits each customer
+  to the units assigned to them in `device_owners`; admins see every unit.
+- **Anedya IoT platform**, the source of the units' telemetry. The Anedya API
+  key is server-only (`ANEDYA_API_KEY`). The browser reads history through
+  `/api/telemetry`, which checks the user's session and unit ownership first.
+- **GitHub Actions sync.** `snapshots.yml` and `sync.yml` copy the latest
+  readings from Anedya into Supabase every few minutes; `health.yml` runs the
+  daily health scoring in `health/`; `keepalive.yml` and `watchdog.yml` keep
+  those schedules running and raise an alert when they stop.
+
+## Layout
+
+- `src/app`: pages (fleet, unit, health, login) and API routes
+- `src/lib`: Anedya client (server-only), Supabase access, sync logic
+- `scripts`: sync entry points run by the workflows
+- `health`: daily device-health job (Python)
+- `supabase-*.sql`: schema, row-level security policies, maintenance scripts
+
+## Unit dashboard update (20 December 2026)
+
+The shared unit-detail page at /unit/[id] includes the following changes:
+
+- The full-width, responsive live-readings banner displays flask temperature,
+  ambient temperature, battery state of charge and battery voltage.
+- Flask colour indicates below-range, in-range (2 to 8 degrees C) or
+  above-range conditions. The surrounding banner responds continuously to
+  ambient temperature, and the temperature-difference indicator compares
+  the ambient reading with the flask reading.
+- The banner uses actual ambient telemetry (the configured ambient
+  variable, or PCBTemp, which is the ambient thermistor on Phloton V4).
+  The legacy snapshot field still represents heatsink temperature for
+  fleet displays and reports. Missing or stale ambient telemetry yields
+  an unavailable reading and a neutral banner colour.
+- The flask's gentle, non-linear cooling pulse is enabled only when an
+  online unit reports a fresh heatsink fan status (HSFANstatus = 1).
+  Missing, stale or off status stops the pulse, and reduced-motion
+  preferences are respected. A cooling-active label conveys the state.
+- Diagnostic Code is visible beside the unit status, including code zero.
+  History supports 1H, 6H, 12H, 24H, 7D, 30D and All, with Lid Open and
+  Battery Charging chart-marker toggles.
+- Text contrast, metric spacing and chart layout adapt across mobile,
+  desktop and wide-screen displays.
+
+The authenticated /api/live-readings endpoint validates unit ownership
+and obtains ambient temperature and heatsink fan status server-side from
+Anedya. It refreshes alongside the dashboard every 30 seconds. No database
+schema changes are required for this update. The included Outfit and
+Unbounded fonts are distributed with their respective OFL licence files
+in public/fonts.
+
+See [CHANGELOG.md](CHANGELOG.md) for the release summary. Vercel
+automatically deploys the main branch to the production dashboard.
+
+## Not open source
+
+The code is public to read, but it is not open source. No licence is granted
+to use, copy, modify or distribute it.
+
+© 2026 Enhanced Innovations Pvt Ltd (Phloton). All rights reserved.

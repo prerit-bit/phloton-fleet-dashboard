@@ -1,0 +1,112 @@
+name: Trigger Watchdog
+
+# Companion to keepalive.yml (weekly API re-enable of every workflow).
+# Two silent failure modes have taken the dashboard down:
+#  1. GitHub disables scheduled workflows in a public repo after 60 days
+#     with no repository activity (22 Nov 2026: sync, snapshots, health).
+#     A disabled workflow also rejects workflow_dispatch (422), so the
+#     cron-job.org triggers die with it.
+#  2. The cron-job.org triggers stop when their fine-grained PAT expires or
+#     after repeated 401/422s (Jul 2026, and 13 Aug 2026 onward).
+#
+# This job (a) pushes an empty bot commit when the repo has been idle for
+# 45 days, a fallback to keepalive.yml that counts as activity and resets
+# GitHub's 60-day clock, and (b) alerts (ops Telegram + failed run → GitHub email) when a workflow is
+# not active, when cron-job.org has stopped dispatching, or when the cron
+# PAT is within 21 days of expiry.
+#
+# The PAT expiry date lives in the repo variable CRON_PAT_EXPIRES
+# (YYYY-MM-DD). Update it every time the PAT is regenerated:
+#   gh variable set CRON_PAT_EXPIRES --body 2027-11-30
+#
+# This job does not re-enable anything; it only nags. Note that
+# keepalive.yml re-enables every workflow weekly, so a workflow disabled on
+# purpose (as in the July 2026 quota incident) comes back within 7 days:
+# to keep one off, remove its file. If a keepalive commit lands, `git pull`
+# before your next push.
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 h, off the hour
+  workflow_dispatch: {}
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: phloton-watchdog
+  cancel-in-progress: false
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keepalive commit if repo idle ≥ 45 days
+        run: |
+          last=$(git log -1 --format=%ct)
+          age_days=$(( ( $(date +%s) - last ) / 86400 ))
+          echo "Last commit was $age_days day(s) ago."
+          if [ "$age_days" -ge 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keepalive (repo idle ${age_days} days; GitHub disables schedules at 60)"
+            git push
+          fi
+
+      - name: Check workflows, cron-job.org dispatches and PAT expiry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          CRON_PAT_EXPIRES: ${{ vars.CRON_PAT_EXPIRES }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OPS_TELEGRAM_CHAT_ID: ${{ secrets.OPS_TELEGRAM_CHAT_ID }}
+        run: |
+          now=$(date -u +%s)
+          problems=""
+          add() { problems="${problems}- $1"$'\n'; echo "PROBLEM: $1"; }
+
+          # 1. Every workflow must be active.
+          while IFS=$'\t' read -r name state; do
+            echo "$name: $state"
+            [ "$state" = "active" ] || add "workflow '$name' is $state"
+          done < <(gh api "repos/$REPO/actions/workflows" --jq '.workflows[] | [.name, .state] | @tsv')
+
+          # 2. cron-job.org must be dispatching (snapshots every 1 min,
+          #    sync every 5 min). 30 min of silence = trigger is dead.
+          for wf in snapshots.yml sync.yml; do
+            last=$(gh api "repos/$REPO/actions/workflows/$wf/runs?event=workflow_dispatch&per_page=1" \
+                     --jq '.workflow_runs[0].created_at // empty')
+            if [ -z "$last" ]; then
+              add "$wf: no workflow_dispatch run on record (cron-job.org trigger dead)"
+            else
+              age_min=$(( ( now - $(date -u -d "$last" +%s) ) / 60 ))
+              echo "$wf last dispatch: $last ($age_min min ago)"
+              [ "$age_min" -le 30 ] || add "$wf: last cron-job.org dispatch $last ($age_min min ago); check the job and its PAT at console.cron-job.org"
+            fi
+          done
+
+          # 3. PAT expiry reminder.
+          if [ -z "$CRON_PAT_EXPIRES" ]; then
+            add "repo variable CRON_PAT_EXPIRES is not set (gh variable set CRON_PAT_EXPIRES --body YYYY-MM-DD)"
+          else
+            days=$(( ( $(date -u -d "$CRON_PAT_EXPIRES" +%s) - now ) / 86400 ))
+            echo "Cron PAT expires $CRON_PAT_EXPIRES ($days day(s) left)."
+            [ "$days" -gt 21 ] || add "cron-job.org PAT expires $CRON_PAT_EXPIRES ($days day(s) left): regenerate it, paste it into both cron-job.org jobs, update CRON_PAT_EXPIRES"
+          fi
+
+          if [ -n "$problems" ]; then
+            msg="Phloton dashboard watchdog ($REPO):"$'\n'"${problems}Run: ${GITHUB_SERVER_URL}/${REPO}/actions/runs/${GITHUB_RUN_ID}"
+            if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$OPS_TELEGRAM_CHAT_ID" ]; then
+              curl -s -o /dev/null -w "Telegram HTTP %{http_code}\n" \
+                "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                --data-urlencode "chat_id=${OPS_TELEGRAM_CHAT_ID}" \
+                --data-urlencode "text=${msg}" || true
+            fi
+            echo "::error::Watchdog found problems (see log above)."
+            exit 1
+          fi
+          echo "All checks passed."

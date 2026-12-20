@@ -10,7 +10,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import type { UnitSnapshot } from "@/lib/anedya";
+import type { UnitSnapshot } from "@/lib/anedya-config";
 import styles from "./LiveReadings.module.css";
 
 const FLASK_MIN = 2;
@@ -102,13 +102,15 @@ function temperatureDifference(ambient: number | null, flask: number | null) {
 
 export default function LiveReadings({
   unit,
+  ambientTemp,
   coolingActive = false,
 }: {
-  unit: Pick<UnitSnapshot, "flaskTemp" | "ambientTemp" | "batterySoC" | "batteryVoltage">;
+  unit: Pick<UnitSnapshot, "flaskTemp" | "batterySoC" | "batteryVoltage">;
+  ambientTemp: number | null;
   coolingActive?: boolean;
 }) {
   const flask = finiteReading(unit.flaskTemp);
-  const ambient = finiteReading(unit.ambientTemp);
+  const ambient = finiteReading(ambientTemp);
   const batterySoC = finiteReading(unit.batterySoC);
   const voltage = finiteReading(unit.batteryVoltage);
   const { state, label, Icon: StatusIcon } = flaskStatus(flask);

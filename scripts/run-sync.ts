@@ -26,10 +26,12 @@ async function main() {
 
   // Only fail the workflow (→ alert email) on a *real* sync problem, not
   // a few transient per-unit snapshot blips that self-heal next cycle.
+  // No points-based clause: since sync went snapshot-only (6dd9928, Aug
+  // 2026) totalPointsSynced is always 0, so "0 points && any error" made a
+  // single "fetch failed" on one unit fail the whole run (the 8–21 Nov 2026
+  // "Run failed" mails were exactly that; the other units synced fine).
   const fatal =
-    r.unitsProcessed === 0 ||
-    (r.totalPointsSynced === 0 && r.errors.length > 0) ||
-    r.errors.length > r.unitsProcessed / 2;
+    r.unitsProcessed === 0 || r.errors.length > r.unitsProcessed / 2;
 
   if (r.errors.length > 0 && !fatal) {
     console.warn(
