@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-21 - Breathing rings and battery charge segments
+
+- Match the main website's four-second breathing rhythm with four
+  individually staggered flask rings during active cooling.
+- Display five battery icon segments, with proportional partial fills
+  corresponding to the live state of charge.
+- Remove the ambient-to-flask temperature difference badge.
+- Verified production build, maximum ring clearance on desktop and
+  mobile, idle and reduced-motion states, and charge values from
+  0% to 100%.
+
 ## 2026-12-20 - Mobile diagnostic backdrop
 
 - Dim the entire mobile dashboard by 50% and apply an 8 px Gaussian

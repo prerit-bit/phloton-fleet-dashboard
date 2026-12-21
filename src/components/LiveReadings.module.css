@@ -33,6 +33,9 @@
   --dial-halo: #cee9df;
   --dial-soft-ring: rgb(255 255 255 / 52%);
   --dial-outer-ring: rgb(255 255 255 / 25%);
+  --dial-inner-spread: clamp(0.5rem, 0.7cqw, 0.9rem);
+  --dial-halo-spread: clamp(1.4rem, 2.9cqw, 3.8rem);
+  --dial-soft-spread: clamp(2.5rem, 5.7cqw, 7.4rem);
   position: relative;
   display: grid;
   place-items: center;
@@ -60,7 +63,48 @@
   --dial-halo: #e0e7eb;
 }
 
+.flaskFrame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--dial-size);
+  aspect-ratio: 1;
+  isolation: isolate;
+}
+
+.flaskRing {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  transition: background-color 400ms ease;
+}
+
+.ringOuter {
+  inset: calc(-1 * var(--dial-outer-spread));
+  background: var(--dial-outer-ring);
+  animation-delay: -3s;
+}
+
+.ringSoft {
+  inset: calc(-1 * var(--dial-soft-spread));
+  background: var(--dial-soft-ring);
+  animation-delay: -2s;
+}
+
+.ringHalo {
+  inset: calc(-1 * var(--dial-halo-spread));
+  background: var(--dial-halo);
+  animation-delay: -1s;
+}
+
+.ringInner {
+  inset: calc(-1 * var(--dial-inner-spread));
+  background: var(--dial-ring);
+  animation-delay: 0s;
+}
+
 .flaskDial {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -72,49 +116,23 @@
   border-radius: 50%;
   color: white;
   background: radial-gradient(ellipse at 34% 10%, var(--dial-start), var(--dial-end) 84%);
-  box-shadow:
-    0 0 0 clamp(0.5rem, 0.7cqw, 0.9rem) var(--dial-ring),
-    0 0 0 clamp(1.4rem, 2.9cqw, 3.8rem) var(--dial-halo),
-    0 0 0 clamp(2.5rem, 5.7cqw, 7.4rem) var(--dial-soft-ring),
-    0 0 0 var(--dial-outer-spread) var(--dial-outer-ring);
   text-align: center;
-  transition: background 400ms ease, box-shadow 400ms ease;
+  transition: background 400ms ease;
 }
 
-/* Uneven, eased changes in diameter suggest a gentle, natural breeze. */
+/* The same staggered inhale and exhale as the main Phloton site. */
+.flaskArea[data-cooling="active"] .flaskRing,
 .flaskArea[data-cooling="active"] .flaskDial {
-  animation: cooling-breeze 12.7s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  animation-name: cooling-breathe;
+  animation-duration: 4s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
   will-change: transform;
 }
 
-@keyframes cooling-breeze {
-  0% {
-    transform: scale(1);
-    animation-timing-function: cubic-bezier(0.32, 0.06, 0.42, 1);
-  }
-  15% {
-    transform: scale(1.012);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.3, 1);
-  }
-  36% {
-    transform: scale(1.04);
-    animation-timing-function: cubic-bezier(0.38, 0, 0.6, 1);
-  }
-  52% {
-    transform: scale(1.017);
-    animation-timing-function: cubic-bezier(0.5, 0, 0.4, 1);
-  }
-  66% {
-    transform: scale(0.993);
-    animation-timing-function: cubic-bezier(0.28, 0.04, 0.48, 1);
-  }
-  83% {
-    transform: scale(1.028);
-    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
-  }
-  100% {
-    transform: scale(1.006);
-  }
+@keyframes cooling-breathe {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.035); }
 }
 
 .coolingLabel {
@@ -141,6 +159,11 @@
   height: 1.25em;
   flex: none;
   stroke-width: 1.9;
+}
+
+.metricLabel .batteryIcon {
+  width: 1.9em;
+  height: 1.1em;
 }
 
 .readingValue {
@@ -208,34 +231,12 @@
   text-align: center;
 }
 
-.difference {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: center;
-  gap: 0.45rem;
-  max-width: 100%;
-  padding: 0.65rem 0.85rem;
-  border-radius: 999px;
-  background: var(--ambient-pill);
-  font-size: clamp(0.68rem, 1.3cqw, 1rem);
-  font-weight: 600;
-  line-height: 1.2;
-  text-align: center;
-}
-
-.difference svg {
-  width: 1.25em;
-  height: 1.25em;
-  flex: none;
-}
-
 @media (min-width: 901px) {
   .card {
     --dial-size: min(22.4vw, 21rem);
     --dial-outer-spread: clamp(3.6rem, 8.5vw, 10.7rem);
     --halo-top-overlap: clamp(2.25rem, 5vw, 5.5rem);
-    /* The cooling animation expands the dial and all its rings by up to 4%. */
+    /* Reserve clearance for the rings at maximum breathing expansion. */
     --halo-pulse-radius: calc((var(--dial-size) + 2 * var(--dial-outer-spread)) * 0.02);
     overflow: visible;
     padding-block-start: max(0px, calc(var(--dial-outer-spread) + var(--halo-pulse-radius) - var(--halo-top-overlap)));
@@ -254,17 +255,15 @@
     --dial-size: min(clamp(13.5rem, 32cqw, 19rem), calc(100cqw - 5rem));
     --mobile-halo-spread: min(4.3rem, max(1.8rem, calc((100cqw - var(--dial-size)) / 2 - 0.75rem)));
     --dial-outer-spread: var(--mobile-halo-spread);
+    --dial-inner-spread: calc(var(--mobile-halo-spread) * 0.105);
+    --dial-halo-spread: calc(var(--mobile-halo-spread) * 0.372);
+    --dial-soft-spread: calc(var(--mobile-halo-spread) * 0.698);
     min-height: 0;
     padding-block: calc(var(--mobile-halo-spread) + 1rem);
   }
 
   .flaskDial {
     gap: clamp(0.8rem, 1.6cqw, 1.1rem);
-    box-shadow:
-      0 0 0 calc(var(--mobile-halo-spread) * 0.105) var(--dial-ring),
-      0 0 0 calc(var(--mobile-halo-spread) * 0.372) var(--dial-halo),
-      0 0 0 calc(var(--mobile-halo-spread) * 0.698) var(--dial-soft-ring),
-      0 0 0 var(--mobile-halo-spread) var(--dial-outer-ring);
   }
 
   .flaskDial .metricLabel {
@@ -282,11 +281,6 @@
   .secondary {
     padding: 0.8rem 1rem 1.2rem;
     gap: 1rem 0.35rem;
-  }
-
-  .difference {
-    grid-column: 1 / -1;
-    font-size: 0.85rem;
   }
 }
 
@@ -309,10 +303,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .card,
+  .flaskRing,
   .flaskDial {
     transition: none;
   }
 
+  .flaskArea[data-cooling="active"] .flaskRing,
   .flaskArea[data-cooling="active"] .flaskDial {
     animation: none;
     will-change: auto;

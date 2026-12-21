@@ -1,14 +1,11 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
-  ArrowUpDown,
-  Battery,
   CircleAlert,
   CircleCheck,
   CircleHelp,
   Snowflake,
   Sun,
   Zap,
-  type LucideIcon,
 } from "lucide-react";
 import type { UnitSnapshot } from "@/lib/anedya-config";
 import styles from "./LiveReadings.module.css";
@@ -69,35 +66,50 @@ function ReadingValue({ value, unit }: { value: number | null; unit: string }) {
   );
 }
 
+function BatteryChargeIcon({ value }: { value: number | null }) {
+  const charge = Math.max(0, Math.min(100, value ?? 0));
+  const barWidth = 3.6;
+
+  return (
+    <svg className={styles.batteryIcon} viewBox="0 0 32 18" aria-hidden="true">
+      <rect x="1.5" y="2.5" width="26" height="13" rx="2.2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M30 6.5v5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      {Array.from({ length: 5 }, (_, index) => {
+        const x = 4 + index * 4.4;
+        const fraction = Math.max(0, Math.min(1, (charge - index * 20) / 20));
+        const filledWidth = barWidth * fraction;
+
+        return (
+          <g key={index}>
+            <rect x={x} y="5" width={barWidth} height="8" rx="0.5" fill="currentColor" opacity="0.18" />
+            <rect x={x} y="5" width={filledWidth} height="8" rx={Math.min(0.5, filledWidth / 2)} fill="currentColor" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 function Metric({
   label,
   value,
   unit,
-  Icon,
+  icon,
 }: {
   label: string;
   value: number | null;
   unit: string;
-  Icon: LucideIcon;
+  icon: ReactNode;
 }) {
   return (
     <div className={styles.metric}>
       <div className={styles.metricLabel}>
-        <Icon aria-hidden="true" />
+        {icon}
         <span>{label}</span>
       </div>
       <ReadingValue value={value} unit={unit} />
     </div>
   );
-}
-
-function temperatureDifference(ambient: number | null, flask: number | null) {
-  if (ambient === null || flask === null) return null;
-
-  const difference = ambient - flask;
-  const magnitude = Math.abs(difference).toFixed(1);
-  if (magnitude === "0.0") return "Same as flask";
-  return `${magnitude} °C ${difference > 0 ? "above" : "below"} flask`;
 }
 
 export default function LiveReadings({
@@ -114,38 +126,37 @@ export default function LiveReadings({
   const batterySoC = finiteReading(unit.batterySoC);
   const voltage = finiteReading(unit.batteryVoltage);
   const { state, label, Icon: StatusIcon } = flaskStatus(flask);
-  const difference = temperatureDifference(ambient, flask);
 
   return (
     <section aria-label="Live readings" className={styles.card + " ambient-surface"}
       style={{ "--ambient-color": ambientColor(ambient) } as CSSProperties}>
       <div className={styles.flaskArea} data-state={state} data-cooling={coolingActive ? "active" : "idle"}>
-        <div className={styles.flaskDial}>
-          <div className={styles.metricLabel}>
-            <Snowflake aria-hidden="true" />
-            <span>Flask</span>
-          </div>
-          <ReadingValue value={flask} unit="°C" />
-          <div className={styles.flaskStatus}>
-            <span>
-              <StatusIcon aria-hidden="true" />
-              {label}
-            </span>
-            <span>Range {FLASK_MIN}–{FLASK_MAX} °C</span>
-            {coolingActive && <span className={styles.coolingLabel}>Cooling active</span>}
+        <div className={styles.flaskFrame}>
+          <span className={styles.flaskRing + " " + styles.ringOuter} aria-hidden="true" />
+          <span className={styles.flaskRing + " " + styles.ringSoft} aria-hidden="true" />
+          <span className={styles.flaskRing + " " + styles.ringHalo} aria-hidden="true" />
+          <span className={styles.flaskRing + " " + styles.ringInner} aria-hidden="true" />
+          <div className={styles.flaskDial}>
+            <div className={styles.metricLabel}>
+              <Snowflake aria-hidden="true" />
+              <span>Flask</span>
+            </div>
+            <ReadingValue value={flask} unit="°C" />
+            <div className={styles.flaskStatus}>
+              <span>
+                <StatusIcon aria-hidden="true" />
+                {label}
+              </span>
+              <span>Range {FLASK_MIN}–{FLASK_MAX} °C</span>
+              {coolingActive && <span className={styles.coolingLabel}>Cooling active</span>}
+            </div>
           </div>
         </div>
       </div>
       <div className={styles.secondary}>
-        <Metric label="Ambient" value={ambient} unit="°C" Icon={Sun} />
-        <Metric label="Battery SoC" value={batterySoC} unit="%" Icon={Battery} />
-        <Metric label="Voltage" value={voltage} unit="V" Icon={Zap} />
-        {difference !== null && (
-          <div className={styles.difference}>
-            <ArrowUpDown aria-hidden="true" />
-            <span>{difference}</span>
-          </div>
-        )}
+        <Metric label="Ambient" value={ambient} unit="°C" icon={<Sun aria-hidden="true" />} />
+        <Metric label="Battery SoC" value={batterySoC} unit="%" icon={<BatteryChargeIcon value={batterySoC} />} />
+        <Metric label="Voltage" value={voltage} unit="V" icon={<Zap aria-hidden="true" />} />
       </div>
     </section>
   );

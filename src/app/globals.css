@@ -45,7 +45,6 @@
   --ambient-end-strength: 100%;
   --ambient-sheen: rgb(255 255 255 / 58%);
   --ambient-ink: #2b0d05;
-  --ambient-pill: rgb(255 255 255 / 57%);
 }
 
 :root.dark {

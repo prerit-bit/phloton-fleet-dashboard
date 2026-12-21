@@ -28,25 +28,28 @@ daily job scores each unit's health.
 - `health`: daily device-health job (Python)
 - `supabase-*.sql`: schema, row-level security policies, maintenance scripts
 
-## Unit dashboard update (20 December 2026)
+## Unit dashboard update (21 December 2026)
 
 The shared unit-detail page at /unit/[id] includes the following changes:
 
 - The full-width, responsive live-readings banner displays flask temperature,
   ambient temperature, battery state of charge and battery voltage.
+  The battery icon contains five segments, each representing 20% charge,
+  and fills partial segments according to the reported state of charge.
 - Flask colour indicates below-range, in-range (2 to 8 degrees C) or
   above-range conditions. The surrounding banner responds continuously to
-  ambient temperature, and the temperature-difference indicator compares
-  the ambient reading with the flask reading.
+  ambient temperature.
 - The banner uses actual ambient telemetry (the configured ambient
   variable, or PCBTemp, which is the ambient thermistor on Phloton V4).
   The legacy snapshot field still represents heatsink temperature for
   fleet displays and reports. Missing or stale ambient telemetry yields
   an unavailable reading and a neutral banner colour.
-- The flask's gentle, non-linear cooling pulse is enabled only when an
-  online unit reports a fresh heatsink fan status (HSFANstatus = 1).
-  Missing, stale or off status stops the pulse, and reduced-motion
-  preferences are respected. A cooling-active label conveys the state.
+- The flask rings breathe in a smooth four-second cycle with a staggered
+  expansion and contraction, matching the main Phloton website.
+  The animation is enabled only when an online unit reports a fresh
+  heatsink fan status (HSFANstatus = 1). Missing, stale or off status
+  stops the pulse, and reduced-motion preferences are respected.
+  A cooling-active label conveys the state.
 - Select the Diagnostic Code badge beside unit status to display the
   meanings of reported codes. The catalogue includes all 91 supplied
   codes, with a green Normal operation indicator for code zero.
