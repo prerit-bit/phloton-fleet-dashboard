@@ -52,15 +52,21 @@ The shared unit-detail page at /unit/[id] includes the following changes:
   A cooling-active label conveys the state.
 - Select the Diagnostic Code badge beside unit status to display the
   meanings of reported codes. The catalogue includes all 91 supplied
-  codes, with a green Normal operation indicator for code zero.
+  Phloton V4 codes, with a green Normal operation indicator for code zero.
   Multiple reported codes appear in a scrollable list that works on
-  mobile and desktop. On mobile, the panel opens above a full-screen
+  mobile and desktop. Select any diagnostic row to read its detailed
+  explanation, based on the firmware fault-code reference. On mobile, the panel opens above a full-screen
   backdrop with 50% dimming and an 8 px Gaussian blur. Tapping the
   backdrop or the close button dismisses the panel. The badge can
   display simultaneous codes when they arrive in the snapshot's
   fault_status field.
 - History supports 1H, 6H, 12H, 24H, 7D, 30D and All, with Lid Open and
-  Battery Charging chart-marker toggles.
+  Battery Charging chart-marker toggles. Selecting Diagnostic Code displays
+  a scrollable list of reported codes, expandable explanations, the last
+  report time and report counts for the chosen period. Diagnostic history
+  uses paginated raw readings to retain categorical and simultaneous codes.
+- Variable selector buttons have uniform dimensions and centred labels.
+  Selected variables use the highlighted button style.
 - Text contrast, metric spacing and chart layout adapt across mobile,
   desktop and wide-screen displays.
 

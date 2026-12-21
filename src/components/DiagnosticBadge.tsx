@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, CircleAlert, CircleCheck, X } from "lucide-react";
-import { diagnosticCodes, diagnosticDescription } from "@/lib/diagnostics";
+import { diagnosticCodes } from "@/lib/diagnostics";
+import DiagnosticCodeRow from "@/components/DiagnosticCodeRow";
 
 export default function DiagnosticBadge({ value }: { value: unknown }) {
   const codes = diagnosticCodes(value);
@@ -103,7 +104,7 @@ export default function DiagnosticBadge({ value }: { value: unknown }) {
             {normal ? "Diagnostic status" : unavailable ? "Diagnostics" : "Active diagnostics (" + codes.length + ")"}
           </h3>
           {!normal && !unavailable && (
-            <p className="mt-0.5 text-[11px] text-navy-200">Reported by the unit</p>
+            <p className="mt-0.5 text-[11px] text-navy-200">Select a code for details</p>
           )}
         </div>
         <button
@@ -121,14 +122,7 @@ export default function DiagnosticBadge({ value }: { value: unknown }) {
       ) : (
         <ul tabIndex={mobile ? 0 : undefined} className="max-h-[min(50vh,22rem)] divide-y divide-navy-100 overflow-y-auto">
           {codes.map((code) => (
-            <li key={code} className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-3 px-4 py-3">
-              <span className={"w-fit max-w-full break-all rounded-md border px-2 py-1 text-xs font-semibold tabular-nums " + tone}>
-                {code}
-              </span>
-              <span className="self-center break-words text-sm font-medium leading-snug text-navy-800">
-                {diagnosticDescription(code)}
-              </span>
-            </li>
+            <DiagnosticCodeRow key={code} code={code} />
           ))}
         </ul>
       )}

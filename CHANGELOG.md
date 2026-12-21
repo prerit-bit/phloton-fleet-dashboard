@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-21 - Diagnostic history and explanations
+
+- Replace the Diagnostic Code graph with a scrollable history list for the
+  selected time range, identifying each code, its last reported time and
+  number of reports.
+- Read paginated raw diagnostic reports through the authorised telemetry
+  proxy, preserving simultaneous codes and categorical values.
+- Add expandable explanations for all 91 diagnostic codes in both the
+  current diagnostic panel and the historical list.
+- Remove the variable selector dots and give all 19 boxes uniform
+  dimensions with centred labels across desktop and mobile layouts.
+- Verified the production build, raw history pagination and authorisation,
+  selected time ranges, empty and unknown-code states, and expandable
+  rows on desktop and mobile.
+
 ## 2026-12-21 - Breathing rings and battery charge segments
 
 - Match the main website's four-second breathing rhythm with four

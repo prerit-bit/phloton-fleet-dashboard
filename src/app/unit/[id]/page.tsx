@@ -4,6 +4,8 @@ import { useState, useEffect, useCallback, type CSSProperties } from "react";
 import { useParams } from "next/navigation";
 import LiveReadings, { ambientColor } from "@/components/LiveReadings";
 import DiagnosticBadge from "@/components/DiagnosticBadge";
+import DiagnosticHistory from "@/components/DiagnosticHistory";
+import { isDiagnosticVariable } from "@/lib/diagnostics";
 import {
   getAllVariables,
   type UnitSnapshot,
@@ -249,7 +251,7 @@ const VAR_REFLINES: Record<string, { y: number; label: string; color: string }[]
 const DEFAULT_SELECTED = ["Battery SoC", "Battery Voltage", "Flask Avg Temperature", "Heat Sink Temperature"];
 
 function variableLabel(name: string): string {
-  return /^(fault status|fault code)$/i.test(name) ? "Diagnostic Code" : name;
+  return isDiagnosticVariable(name) ? "Diagnostic Code" : name;
 }
 
 // ─── Main page ────────────────────────────────────────────────────────────────
@@ -326,7 +328,7 @@ export default function UnitDetailPage() {
 
       // Parallel fetch — was sequential per-variable, multiplying latency.
       const results = await Promise.all(
-        selectedVars.map(async (varName) => {
+        selectedVars.filter((varName) => !isDiagnosticVariable(varName)).map(async (varName) => {
           const varConfig = AVAILABLE_VARS.find((v) => v.name === varName);
           if (!varConfig) return { name: varName, data: [] as ChartPoint[] };
 
@@ -621,7 +623,7 @@ export default function UnitDetailPage() {
       {showVarPicker && (
         <div className="rounded-xl border border-navy-100 bg-surface p-4 shadow-sm">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-navy-800">Select Variables to Chart</h3>
+            <h3 className="text-sm font-semibold text-navy-800">Select Variables to Display</h3>
             <div className="flex gap-2">
               <button onClick={() => setSelectedVars(AVAILABLE_VARS.map((v) => v.name))}
                 className="text-[11px] text-teal-600 font-medium hover:underline">Select All</button>
@@ -630,17 +632,15 @@ export default function UnitDetailPage() {
             </div>
           </div>
           <div className="unit-variable-grid">
-            {AVAILABLE_VARS.map((v, i) => {
+            {AVAILABLE_VARS.map((v) => {
               const isSelected = selectedVars.includes(v.name);
               return (
-                <button key={v.key} onClick={() => toggleVar(v.name)}
-                  className={`flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition ${
+                <button key={v.key} onClick={() => toggleVar(v.name)} aria-pressed={isSelected}
+                  className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg px-3 py-2 text-center text-xs font-medium transition ${
                     isSelected
                       ? "bg-teal-50 border border-teal-200 text-teal-800"
                       : "bg-navy-50 border border-navy-100 text-navy-200 hover:bg-surface"
                   }`}>
-                  <div className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                    style={{ background: isSelected ? CHART_COLORS[i % CHART_COLORS.length] : "rgb(var(--ph-navy-200))" }} />
                   {variableLabel(v.name)}
                 </button>
               );
@@ -659,10 +659,23 @@ export default function UnitDetailPage() {
         </div>
       )}
 
-      {/* Charts grid */}
-      {!chartLoading && (
+      {/* Charts and diagnostic history */}
+      {(!chartLoading || selectedVars.some(isDiagnosticVariable)) && (
         <div className="unit-chart-grid">
           {selectedVars.map((varName, idx) => {
+            if (isDiagnosticVariable(varName)) {
+              const variable = AVAILABLE_VARS.find((v) => v.name === varName);
+              return variable ? (
+                <DiagnosticHistory
+                  key={`${unitNumber}-${variable.key}-${timeRange}`}
+                  unitNumber={unitNumber}
+                  variableKey={variable.key}
+                  rangeSeconds={RANGE_SECONDS[timeRange]}
+                  rangeLabel={rangeLabels[timeRange]}
+                />
+              ) : null;
+            }
+            if (chartLoading) return null;
             const points = varData[varName] || [];
             const chartData = points.map((p) => ({
               ts: new Date(p.datetime).getTime(),

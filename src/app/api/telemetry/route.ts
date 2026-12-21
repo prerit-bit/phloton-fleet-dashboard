@@ -9,6 +9,10 @@
  * Request:  GET /api/telemetry?unit=21&key=variable_2&from=<s>&to=<s>&bucket=raw|5min|hourly
  * Response: { points: [{ datetime: ISO, value: number }] }
  *
+ * For a configured diagnostic variable, bucket=diagnostics returns
+ * { reports: [{ code, reports, lastReported }], nextTo } from raw reports.
+ * Follow nextTo with the same from until it is null to read the full window.
+ *
  * Auth:  Supabase session cookie (dashboard) or Authorization: Bearer JWT
  *        (tests/tools).
  * Authz: SELECT on unit_snapshots under the CALLER's JWT — RLS's owns_unit()
@@ -34,12 +38,15 @@ import {
   type HistoricalPoint,
 } from "@/lib/anedya";
 import { filterValidReadings } from "@/lib/sensor-bounds";
+import { isDiagnosticVariable, summarizeDiagnosticReports } from "@/lib/diagnostics";
 
 export const dynamic = "force-dynamic";
 
 const LIVE_TTL_MS = 60_000;
 const PAST_TTL_MS = 6 * 3600_000;
 const RAW_MAX_RANGE_S = 6 * 3600; // beyond this, force aggregation
+const DIAGNOSTIC_PAGE_RANGE_S = 30 * 86400;
+const RAW_PAGE_LIMIT = 10000;
 const cache = new Map<string, { at: number; ttl: number; body: string }>();
 
 function cacheGet(key: string): string | null {
@@ -85,12 +92,18 @@ export async function GET(req: NextRequest) {
   const to = parseInt(p.get("to") ?? "");
   const bucket = p.get("bucket") ?? "raw";
 
-  if (!Number.isFinite(unit) || !key || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
+  const diagnosticHistory = bucket === "diagnostics";
+
+  if (!Number.isFinite(unit) || !key || !Number.isFinite(from) || !Number.isFinite(to) ||
+      to < from || (to === from && !diagnosticHistory)) {
     return NextResponse.json({ error: "bad params" }, { status: 400 });
   }
   const variable = getAllVariables().find((v) => v.key === key);
   if (!variable) {
     return NextResponse.json({ error: "unknown unit or variable" }, { status: 404 });
+  }
+  if (diagnosticHistory && !isDiagnosticVariable(variable.name)) {
+    return NextResponse.json({ error: "not a diagnostic variable" }, { status: 400 });
   }
 
   // ── auth + RLS-backed ownership ────────────────────────────────────────
@@ -132,13 +145,40 @@ export async function GET(req: NextRequest) {
 
   // ── fetch from Anedya ──────────────────────────────────────────────────
   const identifier = identifierForUnit(unit, key);
-  let points: HistoricalPoint[];
+  let body: string;
   try {
-    if (bucket === "raw" && to - from <= RAW_MAX_RANGE_S) {
-      points = await getHistoricalData(nodeId, identifier, from, to);
+    if (diagnosticHistory) {
+      // Numeric aggregates can manufacture diagnostic codes. Fetch a raw,
+      // newest-first page and return only the per-code report summaries.
+      // Subdivide long windows so each serverless request stays bounded.
+      const pageFrom = Math.max(from, to - DIAGNOSTIC_PAGE_RANGE_S + 1);
+      const points = await getHistoricalData(nodeId, identifier, pageFrom, Math.max(to, pageFrom + 1), {
+        order: "desc",
+        throwOnError: true,
+      });
+      const inWindow = points.filter((point) => {
+        const timestamp = Math.floor(Date.parse(point.datetime) / 1000);
+        return timestamp >= pageFrom && timestamp <= to;
+      });
+      if (points.length >= RAW_PAGE_LIMIT && inWindow.length === 0) {
+        throw new Error("Diagnostic history page returned no valid timestamps");
+      }
+      const nextTo = points.length >= RAW_PAGE_LIMIT
+        ? Math.floor(Date.parse(inWindow[0].datetime) / 1000) - 1
+        : pageFrom - 1;
+      body = JSON.stringify({
+        reports: summarizeDiagnosticReports(inWindow),
+        nextTo: nextTo >= from ? nextTo : null,
+      });
     } else {
-      const interval = bucket === "hourly" || to - from > 3 * 86400 ? 60 : 5;
-      points = await getAggregatedData(nodeId, identifier, from, to, interval);
+      let points: HistoricalPoint[];
+      if (bucket === "raw" && to - from <= RAW_MAX_RANGE_S) {
+        points = await getHistoricalData(nodeId, identifier, from, to);
+      } else {
+        const interval = bucket === "hourly" || to - from > 3 * 86400 ? 60 : 5;
+        points = await getAggregatedData(nodeId, identifier, from, to, interval);
+      }
+      body = JSON.stringify({ points: filterValidReadings(points, variable.name) });
     }
   } catch (err: any) {
     return NextResponse.json(
@@ -146,9 +186,6 @@ export async function GET(req: NextRequest) {
       { status: 502 }
     );
   }
-
-  const clean = filterValidReadings(points, variable.name);
-  const body = JSON.stringify({ points: clean });
   cacheSet(cacheKey, body, ttl);
   return new NextResponse(body, {
     headers: {

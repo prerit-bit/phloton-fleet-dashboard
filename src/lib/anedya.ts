@@ -129,11 +129,17 @@ async function getLatestDataOne(
 
 // ─── Historical Data ───────────────────────────────────────────────────────
 
+type HistoricalFetchOptions = {
+  order?: "asc" | "desc";
+  throwOnError?: boolean;
+};
+
 async function getHistoricalDataOne(
   nodeId: string,
   variableIdentifier: string,
   fromTime: number,
-  toTime: number
+  toTime: number,
+  options: HistoricalFetchOptions = {}
 ): Promise<HistoricalPoint[]> {
   const data = await apiPost("/data/getData", {
     variable: variableIdentifier,
@@ -141,9 +147,12 @@ async function getHistoricalDataOne(
     from: fromTime,
     to: toTime,
     limit: 10000,
-    order: "asc",
+    order: options.order ?? "asc",
   });
 
+  if (options.throwOnError && (!data || data.success === false)) {
+    throw new Error("Could not retrieve historical reports from Anedya");
+  }
   if (!data?.data) return [];
 
   const points: HistoricalPoint[] = [];
@@ -414,10 +423,11 @@ export async function getHistoricalData(
   nodeId: string,
   variableIdentifier: string,
   fromTime: number,
-  toTime: number
+  toTime: number,
+  options: HistoricalFetchOptions = {}
 ): Promise<HistoricalPoint[]> {
   for (const id of identifierCandidates(variableIdentifier)) {
-    const pts = await getHistoricalDataOne(nodeId, id, fromTime, toTime);
+    const pts = await getHistoricalDataOne(nodeId, id, fromTime, toTime, options);
     if (pts.length) return pts;
   }
   return [];
