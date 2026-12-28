@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useCallback, useRef, type CSSProperties } from "react";
-import { ZoomIn, ZoomOut } from "lucide-react";
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, type CSSProperties } from "react";
+import { Layers, ZoomIn, ZoomOut } from "lucide-react";
 import { useParams } from "next/navigation";
 import LiveReadings, { ambientColor } from "@/components/LiveReadings";
 import DiagnosticBadge from "@/components/DiagnosticBadge";
@@ -36,7 +36,8 @@ import {
   Tooltip,
   ResponsiveContainer,
   Area,
-  AreaChart,
+  ComposedChart,
+  Line,
   ReferenceLine,
   ReferenceArea,
 } from "recharts";
@@ -107,39 +108,78 @@ function eventStateAt(series: EventSeries[], ts: number) {
   }));
 }
 
-function VariableChart({ name, data, timeRange, color, unitLabel, refLines, fromMs, toMs, events = [], expanded, onToggleExpand }: {
+type ChartSeries = {
   name: string;
-  data: { ts: number; fullTime: string; value: number; band?: [number, number] | null }[];
-  timeRange: TimeRange;
+  points: ChartPoint[];
   color: string;
   unitLabel?: string;
-  refLines?: { y: number; label: string; color: string }[];
+};
+
+type PlotPoint = {
+  ts: number;
+  value?: number;
+  band?: [number, number] | null;
+  readings?: Record<string, number>;
+};
+
+function VariableChart({ series, timeRange, fromMs, toMs, events, expanded, onToggleExpand }: {
+  series: ChartSeries[];
+  timeRange: TimeRange;
   fromMs: number;
   toMs: number;
-  events?: EventSeries[];
+  events: EventSeries[];
   expanded: boolean;
   onToggleExpand: () => void;
 }) {
-  // Bands narrower than ~0.4% of the window would be sub-pixel; widen them
-  // around their midpoint so a 20-second lid opening is still visible.
+  const combined = series.length > 1;
+  const [first] = series;
+  const name = combined ? "Combined variables" : first.name;
+  const data = useMemo(() => {
+    if (!combined) {
+      return first.points.map((point): PlotPoint => ({
+        ts: new Date(point.datetime).getTime(),
+        value: point.value,
+        band: typeof point.min === "number" && typeof point.max === "number"
+          ? [point.min, point.max]
+          : null,
+      }));
+    }
+
+    // Keep each reading at its original timestamp, including when sensors sample at different times.
+    const timeline = new Map<number, Record<string, number>>();
+    for (const { name, points } of series) {
+      for (const point of points) {
+        const ts = new Date(point.datetime).getTime();
+        const readings = timeline.get(ts) ?? {};
+        readings[name] = point.value;
+        timeline.set(ts, readings);
+      }
+    }
+    return Array.from(timeline, ([ts, readings]): PlotPoint => ({ ts, readings }))
+      .sort((a, b) => a.ts - b.ts);
+  }, [combined, first, series]);
+
+  const axes = Array.from(new Set(series.map((item) => item.unitLabel || item.name)));
+  const showBand = data.some((point) => Array.isArray(point.band));
+  // Short events need a minimum width to remain visible at long time ranges.
   const minW = (toMs - fromMs) * 0.004;
-  // Render the min/max envelope only if at least one point carries it
-  // (i.e. aggregated buckets — raw data has no band).
-  const showBand = data.some((d) => Array.isArray(d.band));
   const durationMs = toMs - fromMs;
   const needsAngle = timeRange === "7d" || timeRange === "30d" || timeRange === "all" ||
     (timeRange === "custom" && durationMs > 86400_000);
   const gradientId = `grad-${name.replace(/\s+/g, "-")}`;
+  const { color, unitLabel } = first;
 
   return (
-    <div className={`rounded-xl border border-navy-100 bg-surface p-5 shadow-sm ${expanded ? "unit-chart-expanded" : ""}`}>
+    <div className={`rounded-xl border border-navy-100 bg-surface p-5 shadow-sm ${expanded ? "unit-chart-expanded" : ""} ${combined ? "unit-chart-combined" : ""}`}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
+          {!combined && <div className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />}
           <h3 className="text-sm font-semibold text-navy-800">{name}</h3>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span className="text-[10px] text-navy-200">{data.length.toLocaleString()} points</span>
+          <span className="text-[10px] text-navy-200">
+            {combined ? `${series.length} variables` : `${data.length.toLocaleString()} points`}
+          </span>
           <button
             type="button"
             aria-label={`Enlarge ${name} chart`}
@@ -154,10 +194,20 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
           </button>
         </div>
       </div>
+      {combined && (
+        <ul aria-label="Chart legend" className="mb-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-navy-700">
+          {series.map((item) => (
+            <li key={item.name} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: item.color }} />
+              <span>{item.name}{item.unitLabel ? ` (${item.unitLabel})` : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="unit-chart-plot">
         {data.length > 0 ? (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+            <ComposedChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
               <defs>
                 <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={color} stopOpacity={0.25} />
@@ -179,19 +229,51 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
                 textAnchor={needsAngle ? "end" : "middle"}
                 height={needsAngle ? 50 : 30}
               />
-              <YAxis tick={{ fontSize: 10, fill: "rgb(var(--ph-navy-200))" }} domain={["auto", "auto"]} width={45} />
+              {axes.map((axis, index) => {
+                const unit = series.find((item) => item.unitLabel === axis)?.unitLabel;
+                return (
+                  <YAxis
+                    key={axis}
+                    yAxisId={index}
+                    orientation={index % 2 ? "right" : "left"}
+                    hide={index > 1}
+                    tick={{ fontSize: 10, fill: "rgb(var(--ph-navy-200))" }}
+                    tickFormatter={combined && unit ? (v: number) => `${v}${unit === "%" ? "" : " "}${unit}` : undefined}
+                    domain={["auto", "auto"]}
+                    width={combined ? 57 : 45}
+                  />
+                );
+              })}
               <Tooltip
-                content={({ active, payload }: any) => {
-                  if (!active || !payload || payload.length === 0) return null;
-                  const d = payload[0]?.payload;
+                content={({ active, payload }) => {
+                  const d: PlotPoint | undefined = payload?.[0]?.payload;
+                  if (!active || !d) return null;
                   return (
                     <div className="rounded-lg border border-navy-100 bg-surface px-3 py-2 shadow-lg min-w-[200px]">
-                      <p className="text-[10px] text-navy-200 mb-0.5">{d?.fullTime}</p>
-                      <p className="text-base font-bold text-navy-800">
-                        {typeof d?.value === "number" ? d.value.toFixed(2) : "--"}
-                        {unitLabel && <span className="ml-1 text-xs font-normal text-navy-200">{unitLabel}</span>}
-                      </p>
-                      {events.length > 0 && typeof d?.ts === "number" && (
+                      <p className="text-[10px] text-navy-200 mb-0.5">{formatTooltipTime(new Date(d.ts).toISOString())}</p>
+                      {combined ? (
+                        <ul className="space-y-1 text-xs text-navy-800">
+                          {series.map((item) => {
+                            const value = d.readings?.[item.name];
+                            if (value === undefined) return null;
+                            return (
+                              <li key={item.name} className="flex items-center justify-between gap-3">
+                                <span className="flex items-center gap-1.5">
+                                  <span aria-hidden="true" className="h-0.5 w-3 shrink-0" style={{ background: item.color }} />
+                                  {item.name}
+                                </span>
+                                <strong className="whitespace-nowrap">{value.toFixed(2)} {item.unitLabel}</strong>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : (
+                        <p className="text-base font-bold text-navy-800">
+                          {typeof d.value === "number" ? d.value.toFixed(2) : "--"}
+                          {unitLabel && <span className="ml-1 text-xs font-normal text-navy-200">{unitLabel}</span>}
+                        </p>
+                      )}
+                      {events.length > 0 && (
                         <div className="mt-1 flex flex-wrap gap-x-3 text-[10px]">
                           {eventStateAt(events, d.ts).map(({ s, on }) => (
                             <span key={s.kind} style={{ color: on ? s.color : "rgb(var(--ph-navy-200))" }}>
@@ -203,7 +285,7 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
                     </div>
                   );
                 }}
-                cursor={{ stroke: color, strokeWidth: 1, strokeDasharray: "4 4" }}
+                cursor={{ stroke: combined ? "rgb(var(--ph-navy-200))" : color, strokeWidth: 1, strokeDasharray: "4 4" }}
               />
               {events.flatMap((ev) =>
                 ev.intervals.map(([a, b], i) => {
@@ -223,7 +305,7 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
                     strokeWidth={1} strokeDasharray={tr.on ? undefined : "3 3"} ifOverflow="hidden" />
                 ))
               )}
-              {refLines?.map((rl, i) => (
+              {!combined && VAR_REFLINES[first.name]?.map((rl, i) => (
                 <ReferenceLine key={i} y={rl.y} stroke={rl.color} strokeDasharray="6 3" strokeWidth={1}
                   label={{ value: rl.label, position: "left", fontSize: 9, fill: rl.color }} />
               ))}
@@ -238,10 +320,25 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
                   activeDot={false}
                 />
               )}
-              <Area type="monotone" dataKey="value" stroke={color} fill={`url(#${gradientId})`}
-                strokeWidth={1.5} dot={false} isAnimationActive={false}
-                activeDot={{ r: 4, stroke: color, strokeWidth: 2, fill: "rgb(var(--ph-surface))" }} />
-            </AreaChart>
+              {combined ? series.map((item) => (
+                <Line
+                  key={item.name}
+                  name={item.name}
+                  yAxisId={axes.indexOf(item.unitLabel || item.name)}
+                  dataKey={(point: PlotPoint) => point.readings?.[item.name] ?? null}
+                  type="linear"
+                  stroke={item.color}
+                  strokeWidth={1.75}
+                  dot={item.points.length === 1 ? { r: 3, fill: item.color } : false}
+                  connectNulls
+                  isAnimationActive={false}
+                />
+              )) : (
+                <Area type="monotone" dataKey="value" stroke={color} fill={`url(#${gradientId})`}
+                  strokeWidth={1.5} dot={false} isAnimationActive={false}
+                  activeDot={{ r: 4, stroke: color, strokeWidth: 2, fill: "rgb(var(--ph-surface))" }} />
+              )}
+            </ComposedChart>
           </ResponsiveContainer>
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-navy-200">No data available</div>
@@ -289,7 +386,8 @@ const VAR_REFLINES: Record<string, { y: number; label: string; color: string }[]
 };
 
 // Default selected variables
-const DEFAULT_SELECTED = ["Battery SoC", "Battery Voltage", "Flask Avg Temperature", "Heat Sink Temperature"];
+const DEFAULT_SELECTED = ["Battery SoC", "Flask Avg Temperature"];
+const COMBINED_CHART_ID = "combined-variables";
 
 function variableLabel(name: string): string {
   return isDiagnosticVariable(name) ? "Diagnostic Code" : name;
@@ -320,6 +418,7 @@ export default function UnitDetailPage() {
 
   // Variable selection & data
   const [selectedVars, setSelectedVars] = useState<string[]>(DEFAULT_SELECTED);
+  const [combineCharts, setCombineCharts] = useState(false);
   const [expandedCharts, setExpandedCharts] = useState<string[]>([]);
   const chartGridRef = useRef<HTMLDivElement>(null);
   const previousChartPositions = useRef<{ tile: Element; bounds: DOMRect }[]>([]);
@@ -538,6 +637,21 @@ export default function UnitDetailPage() {
     );
   };
 
+  const selectedCharts = useMemo(() => selectedVars.filter((name) => !isDiagnosticVariable(name)).map((name): ChartSeries => {
+    const index = AVAILABLE_VARS.findIndex((variable) => variable.name === name);
+    return {
+      name,
+      points: varData[name] ?? [],
+      color: CHART_COLORS[Math.max(index, 0) % CHART_COLORS.length],
+      unitLabel: VAR_UNITS[name],
+    };
+  }), [selectedVars, varData]);
+  const canCombine = selectedCharts.length >= 2;
+  const combining = canCombine && combineCharts;
+  const visibleEvents = eventSeries.filter((event) => !hiddenEvents.includes(event.kind));
+  const chartGroups = useMemo(() => combining ? [selectedCharts] : selectedCharts.map((chart) => [chart]),
+    [combining, selectedCharts]);
+
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -706,6 +820,19 @@ export default function UnitDetailPage() {
             </svg>
             Variables ({selectedVars.length})
           </button>
+          <button
+            type="button"
+            aria-pressed={combining}
+            disabled={!canCombine}
+            title={canCombine ? "Toggle a shared chart for the selected variables" : "Select at least two chart variables"}
+            onClick={() => setCombineCharts((current) => !current)}
+            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${combining
+              ? "border-teal-200 bg-teal-50 text-teal-800"
+              : "border-navy-100 bg-surface text-navy-800 hover:bg-navy-50"}`}
+          >
+            <Layers size={14} aria-hidden="true" />
+            Combine charts
+          </button>
         </div>
       </div>
 
@@ -778,50 +905,33 @@ export default function UnitDetailPage() {
       {/* Charts and diagnostic history */}
       {(!chartLoading || selectedVars.some(isDiagnosticVariable)) && (
         <div ref={chartGridRef} className="unit-chart-grid">
-          {selectedVars.map((varName, idx) => {
-            if (isDiagnosticVariable(varName)) {
-              const variable = AVAILABLE_VARS.find((v) => v.name === varName);
-              return variable ? (
-                <DiagnosticHistory
-                  key={`${unitNumber}-${variable.key}-${chartWindow.from}-${chartWindow.to}`}
-                  unitNumber={unitNumber}
-                  variableKey={variable.key}
-                  from={chartWindow.from}
-                  to={chartWindow.to}
-                  rangeLabel={rangeLabel}
-                />
-              ) : null;
-            }
-            if (chartLoading) return null;
-            const points = varData[varName] || [];
-            const chartData = points.map((p) => ({
-              ts: new Date(p.datetime).getTime(),
-              fullTime: formatTooltipTime(p.datetime),
-              value: p.value,
-              band:
-                typeof p.min === "number" && typeof p.max === "number"
-                  ? ([p.min, p.max] as [number, number])
-                  : null,
-            }));
-            const varIdx = AVAILABLE_VARS.findIndex((v) => v.name === varName);
-            const color = CHART_COLORS[(varIdx >= 0 ? varIdx : idx) % CHART_COLORS.length];
-
+          {!chartLoading && chartGroups.map((series) => {
+            const chartId = combining ? COMBINED_CHART_ID : series[0].name;
             return (
               <VariableChart
-                key={varName}
-                name={variableLabel(varName)}
-                data={chartData}
+                key={chartId}
+                series={series}
                 timeRange={timeRange}
-                expanded={expandedCharts.includes(varName)}
-                onToggleExpand={() => toggleChartExpansion(varName)}
-                color={color}
-                unitLabel={VAR_UNITS[varName]}
-                refLines={VAR_REFLINES[varName]}
+                expanded={expandedCharts.includes(chartId)}
+                onToggleExpand={() => toggleChartExpansion(chartId)}
                 fromMs={chartWindow.from * 1000}
                 toMs={chartWindow.to * 1000}
-                events={eventSeries.filter((e) => !hiddenEvents.includes(e.kind))}
+                events={visibleEvents}
               />
             );
+          })}
+          {selectedVars.filter(isDiagnosticVariable).map((name) => {
+            const variable = AVAILABLE_VARS.find((item) => item.name === name);
+            return variable ? (
+              <DiagnosticHistory
+                key={`${unitNumber}-${variable.key}-${chartWindow.from}-${chartWindow.to}`}
+                unitNumber={unitNumber}
+                variableKey={variable.key}
+                from={chartWindow.from}
+                to={chartWindow.to}
+                rangeLabel={rangeLabel}
+              />
+            ) : null;
           })}
         </div>
       )}

@@ -279,6 +279,10 @@ body {
   }
 }
 
+.unit-chart-grid > .unit-chart-combined {
+  flex-basis: 100%;
+}
+
 /* Leaflet overrides for dark-themed popups */
 .leaflet-popup-content-wrapper {
   border-radius: 8px;
