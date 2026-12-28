@@ -19,12 +19,14 @@ function lastReportedLabel(report: DiagnosticReport): string {
 export default function DiagnosticHistory({
   unitNumber,
   variableKey,
-  rangeSeconds,
+  from,
+  to: end,
   rangeLabel,
 }: {
   unitNumber: number;
   variableKey: string;
-  rangeSeconds: number;
+  from: number;
+  to: number;
   rangeLabel: string;
 }) {
   const [reports, setReports] = useState<DiagnosticReport[]>([]);
@@ -38,12 +40,10 @@ export default function DiagnosticHistory({
     setFailed(false);
 
     async function loadHistory() {
-      const now = Math.floor(Date.now() / 1000);
-      const from = now - rangeSeconds;
       const collected = new Map<string, DiagnosticReport>();
 
       try {
-        let to: number | null = now;
+        let to: number | null = end;
         while (to !== null && !controller.signal.aborted) {
           const pageTo: number = to;
           const params = new URLSearchParams({
@@ -90,7 +90,7 @@ export default function DiagnosticHistory({
 
     void loadHistory();
     return () => controller.abort();
-  }, [unitNumber, variableKey, rangeSeconds]);
+  }, [unitNumber, variableKey, from, end]);
 
   return (
     <section aria-label="Diagnostic Code history" className="rounded-xl border border-navy-100 bg-surface p-5 shadow-sm">

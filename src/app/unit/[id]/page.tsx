@@ -5,18 +5,25 @@ import { useParams } from "next/navigation";
 import LiveReadings, { ambientColor } from "@/components/LiveReadings";
 import DiagnosticBadge from "@/components/DiagnosticBadge";
 import DiagnosticHistory from "@/components/DiagnosticHistory";
+import HistoryWindowDialog from "@/components/HistoryWindowDialog";
 import { isDiagnosticVariable } from "@/lib/diagnostics";
 import {
   getAllVariables,
   type UnitSnapshot,
-  type HistoricalPoint,
 } from "@/lib/anedya-config";
 import {
   getUnitSnapshotFromSupabase,
-  type Bucket,
   type ChartPoint,
 } from "@/lib/supabase-data";
 import { fetchAllHistoryViaApi } from "@/lib/telemetry-client";
+import {
+  formatHistoryWindow,
+  historyBucket,
+  pointsInHistoryWindow,
+  recentHistoryWindow,
+  toIstDateTimeInput,
+  type HistoryWindow,
+} from "@/lib/history-window";
 import { buildCsvFromHistory, downloadFile, generateUnitReport } from "@/lib/export";
 import { sanitizeChartPoints } from "@/lib/sensor-bounds";
 import { isLiveFresh, latestLive, liveFlaskTemperature, type LiveResponse } from "@/lib/live-readings";
@@ -36,9 +43,7 @@ import {
 const REFRESH_INTERVAL = 30_000;
 const EVENT_MARKERS = getEventVariables();
 
-type TimeRange = "1h" | "6h" | "12h" | "24h" | "7d" | "30d" | "all";
-
-const RANGE_SECONDS: Record<TimeRange, number> = {
+const RANGE_SECONDS = {
   "1h": 3600,
   "6h": 21600,
   "12h": 43200,
@@ -46,7 +51,21 @@ const RANGE_SECONDS: Record<TimeRange, number> = {
   "7d": 604800,
   "30d": 2592000,
   "all": 365 * 86400,
+} as const;
+
+type Preset = keyof typeof RANGE_SECONDS;
+type TimeRange = Preset | "custom";
+
+const RANGE_LABELS: Record<Preset, string> = {
+  "1h": "1 Hour", "6h": "6 Hours", "12h": "12 Hours", "24h": "24 Hours",
+  "7d": "7 Days", "30d": "30 Days", "all": "Lifetime",
 };
+
+const RANGE_DIALOG_LABELS = {
+  chart: { title: "Chart date range", confirm: "Apply range" },
+  csv: { title: "CSV date range", confirm: "Download CSV" },
+  pdf: { title: "PDF report date range", confirm: "Generate report" },
+} as const;
 
 const CHART_COLORS = [
   "#00C9A7", "#3B82F6", "#F59E0B", "#8B5CF6", "#EF4444",
@@ -57,12 +76,12 @@ const CHART_COLORS = [
 
 // ─── Format helpers ───────────────────────────────────────────────────────────
 
-function formatChartTime(iso: string, range: TimeRange): string {
+function formatChartTime(iso: string, range: TimeRange, durationMs: number): string {
   const d = new Date(iso);
   if (range === "1h" || range === "6h" || range === "12h" || range === "24h") {
     return d.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
   }
-  if (range === "7d") {
+  if (range === "7d" || (range === "custom" && durationMs <= 7 * 86400_000)) {
     return d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" }) +
       " " + d.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
   }
@@ -104,7 +123,9 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
   // Render the min/max envelope only if at least one point carries it
   // (i.e. aggregated buckets — raw data has no band).
   const showBand = data.some((d) => Array.isArray(d.band));
-  const needsAngle = timeRange === "7d" || timeRange === "30d" || timeRange === "all";
+  const durationMs = toMs - fromMs;
+  const needsAngle = timeRange === "7d" || timeRange === "30d" || timeRange === "all" ||
+    (timeRange === "custom" && durationMs > 86400_000);
   const gradientId = `grad-${name.replace(/\s+/g, "-")}`;
 
   return (
@@ -132,7 +153,7 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
               scale="time"
               domain={[fromMs, toMs]}
               tickFormatter={(v: number) =>
-                formatChartTime(new Date(v).toISOString(), timeRange)
+                formatChartTime(new Date(v).toISOString(), timeRange, durationMs)
               }
               tick={{ fontSize: 9, fill: "rgb(var(--ph-navy-200))" }}
               interval="preserveStartEnd"
@@ -271,14 +292,17 @@ export default function UnitDetailPage() {
   const nodeId = hasUnitSnapshot ? unit.nodeId : "";
   const [loading, setLoading] = useState(true);
   const [accessDenied, setAccessDenied] = useState(false);
-  const [timeRange, setTimeRange] = useState<TimeRange>("24h");
+  const [{ timeRange, chartWindow }, setChartPeriod] = useState<{ timeRange: TimeRange; chartWindow: HistoryWindow }>(
+    () => ({ timeRange: "24h", chartWindow: recentHistoryWindow(RANGE_SECONDS["24h"]) })
+  );
+  const [rangeDialog, setRangeDialog] = useState<keyof typeof RANGE_DIALOG_LABELS | null>(null);
   const [exporting, setExporting] = useState<"csv" | "pdf" | null>(null);
+  const [exportMessage, setExportMessage] = useState("");
 
   // Variable selection & data
   const [selectedVars, setSelectedVars] = useState<string[]>(DEFAULT_SELECTED);
   const [varData, setVarData] = useState<Record<string, ChartPoint[]>>({});
   const [chartLoading, setChartLoading] = useState(false);
-  const [loadingProgress, setLoadingProgress] = useState("");
   const [showVarPicker, setShowVarPicker] = useState(false);
   const [eventSeries, setEventSeries] = useState<EventSeries[]>([]);
   const [hiddenEvents, setHiddenEvents] = useState<EventKind[]>([]);
@@ -300,97 +324,69 @@ export default function UnitDetailPage() {
     }
   }, [unitNumber]);
 
-  // Fetch chart data for selected variables (parallel)
-  const fetchChartData = useCallback(async () => {
-    setChartLoading(true);
-    setLoadingProgress(
-      selectedVars.length > 1
-        ? `Loading ${selectedVars.length} variables…`
-        : "Loading…"
-    );
-    try {
-      const now = Math.floor(Date.now() / 1000);
-      const fromTime = now - RANGE_SECONDS[timeRange];
-      // Adaptive bucket: raw for 1h; 5-min for 6h/12h/24h (72 / 144 / 288 buckets);
-      // hourly for 7d+ (168 / 720). Aggregated buckets also carry min/max
-      // so the chart can render an envelope band that surfaces spikes.
-      const bucket: Bucket =
-        timeRange === "1h"
-          ? "raw"
-          : timeRange === "6h" || timeRange === "12h" || timeRange === "24h"
-            ? "5min"
-            : "hourly";
-
-      // Lid / charging bands — fetched alongside, never blocks the charts.
-      const eventsP = fetch(`/api/events?unit=${unitNumber}&from=${fromTime}&to=${now}`)
-        .then((r) => (r.ok ? r.json() : { series: [] }))
-        .then((j) => (j.series ?? []) as EventSeries[])
-        .catch(() => [] as EventSeries[]);
-
-      // Parallel fetch — was sequential per-variable, multiplying latency.
-      const results = await Promise.all(
-        selectedVars.filter((varName) => !isDiagnosticVariable(varName)).map(async (varName) => {
-          const varConfig = AVAILABLE_VARS.find((v) => v.name === varName);
-          if (!varConfig) return { name: varName, data: [] as ChartPoint[] };
-
-          // Anedya-direct via the authorized server proxy — Supabase no
-          // longer stores chart history (see /api/telemetry/route.ts).
-          let data: ChartPoint[] = [];
-          try {
-            const res = await fetch(
-              `/api/telemetry?unit=${unitNumber}&key=${varConfig.key}` +
-                `&from=${fromTime}&to=${now}&bucket=${bucket}`
-            );
-            if (res.ok) data = (await res.json()).points ?? [];
-            else console.error(`telemetry ${varName}: HTTP ${res.status}`);
-          } catch (err) {
-            console.error(`telemetry ${varName}:`, err);
-          }
-          data = sanitizeChartPoints(data, varName);
-
-          // Downsample if needed, but always preserve the latest point.
-          if (data.length > 4000) {
-            const step = Math.ceil(data.length / 4000);
-            const lastIdx = data.length - 1;
-            data = data.filter(
-              (_, i) => i % step === 0 || i === lastIdx
-            );
-          }
-          return { name: varName, data };
-        })
-      );
-
-      const newData: Record<string, ChartPoint[]> = {};
-      for (const r of results) newData[r.name] = r.data;
-      setVarData(newData);
-      setEventSeries(await eventsP);
-    } catch (err) {
-      console.error("Failed to fetch chart data:", err);
-    } finally {
-      setChartLoading(false);
-      setLoadingProgress("");
-    }
-  }, [selectedVars, timeRange]);
-
-  // Initial load
   useEffect(() => {
-    fetchSnapshot().then((snap) => {
-      if (snap) fetchChartData();
-    });
-  }, []);
-
-  // Re-fetch when time range or selected variables change
-  useEffect(() => {
-    if (unit) {
-      fetchChartData();
-    }
-  }, [timeRange, selectedVars]);
-
-  // Auto-refresh snapshot only (not chart data, too heavy)
-  useEffect(() => {
+    void fetchSnapshot();
     const interval = setInterval(fetchSnapshot, REFRESH_INTERVAL);
     return () => clearInterval(interval);
   }, [fetchSnapshot]);
+
+  // All chart data and markers use the same requested window.
+  useEffect(() => {
+    if (!hasUnitSnapshot) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { from, to } = chartWindow;
+    const query = `unit=${unitNumber}&from=${from}&to=${to}`;
+    const bucket = historyBucket(chartWindow);
+
+    setChartLoading(true);
+    setEventSeries([]);
+
+    const events = fetch(`/api/events?${query}`, { signal })
+      .then((response) => response.ok ? response.json() : { series: [] })
+      .then((result) => (result.series ?? []) as EventSeries[])
+      .catch(() => [] as EventSeries[]);
+
+    async function loadHistory() {
+      const chartVariables = AVAILABLE_VARS.filter(
+        ({ name }) => selectedVars.includes(name) && !isDiagnosticVariable(name)
+      );
+      const results = await Promise.all(chartVariables.map(async ({ key, name }) => {
+        let data: ChartPoint[] = [];
+        try {
+          const response = await fetch(
+            `/api/telemetry?${query}&key=${encodeURIComponent(key)}&bucket=${bucket}`,
+            { signal }
+          );
+          if (response.ok) data = (await response.json()).points ?? [];
+          else console.error(`telemetry ${name}: HTTP ${response.status}`);
+        } catch (err) {
+          if (!signal.aborted) console.error(`telemetry ${name}:`, err);
+        }
+        data = sanitizeChartPoints(pointsInHistoryWindow(data, chartWindow), name);
+
+        if (data.length > 4000) {
+          const step = Math.ceil(data.length / 4000);
+          data = data.filter((_, i) => i % step === 0 || i === data.length - 1);
+        }
+        return [name, data] as const;
+      }));
+
+      const markers = await events;
+      if (signal.aborted) return;
+      setVarData(Object.fromEntries(results));
+      setEventSeries(markers);
+      setChartLoading(false);
+    }
+
+    void loadHistory().catch((err) => {
+      if (signal.aborted) return;
+      console.error("Failed to fetch chart data:", err);
+      setVarData({});
+      setChartLoading(false);
+    });
+    return () => controller.abort();
+  }, [chartWindow, hasUnitSnapshot, selectedVars, unitNumber]);
 
   // Poll the node's current readings independently of the selected history window.
   useEffect(() => {
@@ -440,39 +436,44 @@ export default function UnitDetailPage() {
     };
   }, [hasUnitSnapshot, nodeId, unitNumber]);
 
-  const handleCsvExport = useCallback(async () => {
-    if (!unit) return;
-    setExporting("csv");
+  async function exportHistory(format: "csv" | "pdf", period: HistoryWindow) {
+    if (!unit || exporting !== null) return;
+    setExportMessage("");
+
+    // Open the report from the submit gesture so browser popup blockers allow it.
+    const printWindow = format === "pdf" ? window.open("", "_blank") : null;
+    if (format === "pdf" && !printWindow) {
+      setExportMessage("Allow pop-ups for this site to generate the PDF report.");
+      return;
+    }
+    if (printWindow) {
+      printWindow.document.title = "Preparing Phloton report";
+      printWindow.document.body.textContent = "Loading telemetry for the selected period?";
+    }
+
+    setExporting(format);
     try {
-      const now = Math.floor(Date.now() / 1000);
-      const fromTime = now - 365 * 86400;
-      const allData = await fetchAllHistoryViaApi(unitNumber, fromTime, now);
-      const csv = buildCsvFromHistory(allData, unitNumber);
-      if (csv) {
-        const date = new Date().toISOString().slice(0, 10);
-        downloadFile(csv, `phloton_unit_${unitNumber}_data_${date}.csv`);
+      const data = await fetchAllHistoryViaApi(unitNumber, period.from, period.to);
+      if (Object.keys(data).length === 0) {
+        printWindow?.close();
+        setExportMessage("No telemetry is available in the selected period.");
+        return;
+      }
+      if (format === "csv") {
+        const start = toIstDateTimeInput(period.from).replace(/:/g, "-");
+        const end = toIstDateTimeInput(period.to).replace(/:/g, "-");
+        downloadFile(buildCsvFromHistory(data, unitNumber), `phloton_unit_${unitNumber}_${start}_to_${end}_IST.csv`);
+      } else if (printWindow && !printWindow.closed) {
+        generateUnitReport(unit, data, period, printWindow);
       }
     } catch (err) {
-      console.error("CSV export failed:", err);
+      printWindow?.close();
+      console.error("Telemetry export failed:", err);
+      setExportMessage("Could not export telemetry. Try again.");
     } finally {
       setExporting(null);
     }
-  }, [unit, unitNumber]);
-
-  const handlePdfReport = useCallback(async () => {
-    if (!unit) return;
-    setExporting("pdf");
-    try {
-      const now = Math.floor(Date.now() / 1000);
-      const fromTime = now - 365 * 86400;
-      const allData = await fetchAllHistoryViaApi(unitNumber, fromTime, now);
-      generateUnitReport(unit, allData);
-    } catch (err) {
-      console.error("PDF report failed:", err);
-    } finally {
-      setExporting(null);
-    }
-  }, [unit, unitNumber]);
+  }
 
   const toggleVar = (varName: string) => {
     setSelectedVars((prev) =>
@@ -533,10 +534,7 @@ export default function UnitDetailPage() {
     batterySoC: fresh ? snapshot.batterySoC : null,
     batteryVoltage: fresh ? snapshot.batteryVoltage : null,
   } : unit;
-  const rangeLabels: Record<TimeRange, string> = {
-    "1h": "1 Hour", "6h": "6 Hours", "12h": "12 Hours", "24h": "24 Hours",
-    "7d": "7 Days", "30d": "30 Days", "all": "Lifetime",
-  };
+  const rangeLabel = timeRange === "custom" ? formatHistoryWindow(chartWindow) : RANGE_LABELS[timeRange];
 
   return (
     <div className="space-y-6">
@@ -560,13 +558,13 @@ export default function UnitDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={handleCsvExport} disabled={exporting !== null}
+            <button onClick={() => setRangeDialog("csv")} disabled={exporting !== null}
               className="flex items-center gap-1.5 rounded-lg border border-navy-100 bg-surface px-3 py-2 text-xs font-medium text-navy-800 shadow-sm transition hover:bg-navy-50 disabled:opacity-50">
               {exporting === "csv" ? <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-teal-200 border-t-teal-500" /> :
                 <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>}
               {exporting === "csv" ? "Exporting..." : "Download CSV"}
             </button>
-            <button onClick={handlePdfReport} disabled={exporting !== null}
+            <button onClick={() => setRangeDialog("pdf")} disabled={exporting !== null}
               className="flex items-center gap-1.5 rounded-lg bg-teal-500 px-3 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-teal-600 disabled:opacity-50">
               {exporting === "pdf" ? <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" /> :
                 <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>}
@@ -595,6 +593,25 @@ export default function UnitDetailPage() {
         </div>
       </div>
 
+      {exportMessage && <p role="status" className="text-sm text-navy-700">{exportMessage}</p>}
+
+      {rangeDialog && (
+        <HistoryWindowDialog
+          title={RANGE_DIALOG_LABELS[rangeDialog].title}
+          confirmLabel={RANGE_DIALOG_LABELS[rangeDialog].confirm}
+          initialWindow={chartWindow}
+          onCancel={() => setRangeDialog(null)}
+          onConfirm={(period) => {
+            if (rangeDialog === "chart") {
+              setChartPeriod({ timeRange: "custom", chartWindow: period });
+            } else {
+              void exportHistory(rangeDialog, period);
+            }
+            setRangeDialog(null);
+          }}
+        />
+      )}
+
       {/* Time range + Variable selector */}
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
@@ -602,16 +619,27 @@ export default function UnitDetailPage() {
             <button key={range}
               type="button"
               aria-pressed={timeRange === range}
-              onClick={() => setTimeRange(range)}
+              onClick={() => setChartPeriod({ timeRange: range, chartWindow: recentHistoryWindow(RANGE_SECONDS[range]) })}
               className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                 timeRange === range ? "bg-teal-500 text-white" : "bg-surface text-navy-200 border border-navy-100 hover:bg-navy-50"
               }`}>
               {range === "all" ? "All" : range.toUpperCase()}
             </button>
           ))}
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-pressed={timeRange === "custom"}
+            onClick={() => setRangeDialog("chart")}
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${timeRange === "custom"
+              ? "bg-teal-500 text-white"
+              : "border border-navy-100 bg-surface text-navy-200 hover:bg-navy-50"}`}
+          >
+            Custom range
+          </button>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="text-[11px] text-navy-200">{rangeLabels[timeRange]}</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-[11px] text-navy-200">{rangeLabel}</span>
           <button
             onClick={() => setShowVarPicker(!showVarPicker)}
             className="flex items-center gap-1.5 rounded-lg border border-navy-100 bg-surface px-3 py-1.5 text-xs font-medium text-navy-800 shadow-sm transition hover:bg-navy-50"
@@ -685,7 +713,7 @@ export default function UnitDetailPage() {
         <div className="flex items-center justify-center gap-2 py-4">
           <div className="h-5 w-5 animate-spin rounded-full border-2 border-teal-200 border-t-teal-500" />
           <span className="text-sm text-navy-200">
-            Loading {loadingProgress || `${selectedVars.length} variable${selectedVars.length > 1 ? "s" : ""}`}
+            Loading history?
           </span>
         </div>
       )}
@@ -698,11 +726,12 @@ export default function UnitDetailPage() {
               const variable = AVAILABLE_VARS.find((v) => v.name === varName);
               return variable ? (
                 <DiagnosticHistory
-                  key={`${unitNumber}-${variable.key}-${timeRange}`}
+                  key={`${unitNumber}-${variable.key}-${chartWindow.from}-${chartWindow.to}`}
                   unitNumber={unitNumber}
                   variableKey={variable.key}
-                  rangeSeconds={RANGE_SECONDS[timeRange]}
-                  rangeLabel={rangeLabels[timeRange]}
+                  from={chartWindow.from}
+                  to={chartWindow.to}
+                  rangeLabel={rangeLabel}
                 />
               ) : null;
             }
@@ -729,8 +758,8 @@ export default function UnitDetailPage() {
                 color={color}
                 unitLabel={VAR_UNITS[varName]}
                 refLines={VAR_REFLINES[varName]}
-                fromMs={(Math.floor(Date.now() / 1000) - RANGE_SECONDS[timeRange]) * 1000}
-                toMs={Date.now()}
+                fromMs={chartWindow.from * 1000}
+                toMs={chartWindow.to * 1000}
                 events={eventSeries.filter((e) => !hiddenEvents.includes(e.kind))}
               />
             );

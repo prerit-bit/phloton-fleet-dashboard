@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-28 - Custom telemetry and export periods
+
+- Added IST start and end date-time selectors for unit charts, event markers
+  and diagnostic history.
+- Added independent range selection to CSV and PDF exports, prefilled from
+  the chart range. CSV filenames and PDF reports identify the chosen period.
+- Verified the production build and checked date validation, mobile layout,
+  CSV output and PDF printing with sample telemetry.
+
 ## 2026-12-28 - Live readings during backfill
 
 - Read each authorized node's `phloton_live` snapshot for fleet cards and

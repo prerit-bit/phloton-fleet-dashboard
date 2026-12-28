@@ -65,6 +65,10 @@ The shared unit-detail page at /unit/[id] includes the following changes:
   a scrollable list of reported codes, expandable explanations, the last
   report time and report counts for the chosen period. Diagnostic history
   uses paginated raw readings to retain categorical and simultaneous codes.
+- Choose **Custom range** to set a start and end date and time in IST for
+  charts, event markers and diagnostic history. **Download CSV** and
+  **PDF Report** prefill the chart range and allow separate export dates.
+  The PDF includes the selected period and opens in the browser print dialog.
 - Variable selector buttons have uniform dimensions and centred labels.
   Selected variables use the highlighted button style.
 - Text contrast, metric spacing and chart layout adapt across mobile,

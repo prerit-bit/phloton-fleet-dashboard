@@ -3,6 +3,7 @@
  */
 
 import type { UnitSnapshot, HistoricalPoint } from "./anedya-config";
+import { formatHistoryWindow, type HistoryWindow } from "./history-window";
 
 // ─── CSV Export ───────────────────────────────────────────────────────────────
 
@@ -40,7 +41,8 @@ export function buildCsvFromHistory(
   const sortedKeys = Array.from(rows.keys()).sort();
 
   // Build CSV
-  const header = ["Timestamp (IST)", ...varNames].join(",");
+  const quote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
+  const header = ["Timestamp (IST)", ...varNames.map(quote)].join(",");
   const csvRows = sortedKeys.map((ts) => {
     const row = rows.get(ts)!;
     const istTime = new Date(ts).toLocaleString("en-IN", {
@@ -55,7 +57,7 @@ export function buildCsvFromHistory(
     const vals = varNames.map((v) =>
       row[v] !== undefined && row[v] !== null ? row[v]!.toFixed(2) : ""
     );
-    return [istTime, ...vals].join(",");
+    return [quote(istTime), ...vals].join(",");
   });
 
   return [header, ...csvRows].join("\n");
@@ -176,7 +178,9 @@ function computeHealthScore(unit: UnitSnapshot, tempData: HistoricalPoint[], bat
  */
 export function generateUnitReport(
   unit: UnitSnapshot,
-  variableData: Record<string, HistoricalPoint[]>
+  variableData: Record<string, HistoricalPoint[]>,
+  period: HistoryWindow,
+  printWindow: Window,
 ) {
   const tempAlert = unit.flaskTemp !== null && (unit.flaskTemp < 2 || unit.flaskTemp > 8);
 
@@ -360,14 +364,18 @@ export function generateUnitReport(
     <div class="subtitle">Comprehensive Device Report — Enhanced Innovations Pvt Ltd</div>
   </div>
   <div class="right">
-    <div class="date">${now}</div>
+    <div class="date">Generated ${now} IST</div>
     <div class="status-pill ${unit.online ? "status-online" : "status-offline"}">${unit.online ? "Online" : "Offline"}</div>
   </div>
 </div>
 
 <div class="content">
 
+  <div class="section-title">Report period</div>
+  <p style="margin-bottom: 16px;">${formatHistoryWindow(period)}</p>
+
   <!-- Executive Summary Row -->
+  <div class="section-title">Latest available unit snapshot</div>
   <div class="exec-row">
     <div class="health-card">
       <div class="label">Unit Health</div>
@@ -413,10 +421,10 @@ export function generateUnitReport(
   <div class="compliance">
     <div class="compliance-header">
       <div class="compliance-title">Cold Chain Compliance (2–8°C)</div>
-      <div class="compliance-pct ${compliancePct >= 90 ? "ok" : compliancePct >= 70 ? "warn" : "danger"}">${compliancePct.toFixed(1)}%</div>
+      <div class="compliance-pct ${tempData.length === 0 ? "" : compliancePct >= 90 ? "ok" : compliancePct >= 70 ? "warn" : "danger"}">${tempData.length > 0 ? compliancePct.toFixed(1) + "%" : "N/A"}</div>
     </div>
     <div class="bar-track">
-      <div class="bar-fill" style="width:${compliancePct.toFixed(1)}%;background:${compliancePct >= 90 ? "#00C9A7" : compliancePct >= 70 ? "#F59E0B" : "#EF4444"}"></div>
+      <div class="bar-fill" style="width:${tempData.length > 0 ? compliancePct.toFixed(1) : 0}%;background:${compliancePct >= 90 ? "#00C9A7" : compliancePct >= 70 ? "#F59E0B" : "#EF4444"}"></div>
     </div>
     <div class="compliance-detail">
       ${tempData.length > 0
@@ -537,10 +545,9 @@ export function generateUnitReport(
 </body>
 </html>`;
 
-  const win = window.open("", "_blank");
-  if (win) {
-    win.document.write(html);
-    win.document.close();
-    setTimeout(() => win.print(), 600);
-  }
+  printWindow.document.write(html);
+  printWindow.document.close();
+  setTimeout(() => {
+    if (!printWindow.closed) printWindow.print();
+  }, 600);
 }

@@ -2,12 +2,11 @@
  * Client-side bulk history fetch through /api/telemetry — feeds CSV export
  * and the report generator. Replaces getAllHistoricalDataFromSupabase.
  *
- * Loops the numeric variables with a small concurrency pool; each request is
- * short (hourly aggregates), so no serverless-timeout risk and every window
- * benefits from the route's cache. History depth = Anedya retention: asking
- * for a year returns what exists (~6 months today).
+ * Fetches variables with bounded concurrency and selects the resolution
+ * for the requested history window.
  */
 import { getAllVariables, type HistoricalPoint } from "./anedya-config";
+import { historyBucket, pointsInHistoryWindow } from "./history-window";
 
 const POOL = 4;
 
@@ -21,6 +20,9 @@ export async function fetchAllHistoryViaApi(
   );
   const out: Record<string, HistoricalPoint[]> = {};
 
+  const window = { from: fromTime, to: toTime };
+  const bucket = historyBucket(window);
+  let failed = 0;
   let cursor = 0;
   const lanes = Array.from({ length: Math.min(POOL, vars.length) }, async () => {
     while (cursor < vars.length) {
@@ -28,16 +30,17 @@ export async function fetchAllHistoryViaApi(
       try {
         const res = await fetch(
           `/api/telemetry?unit=${unitNumber}&key=${v.key}` +
-            `&from=${fromTime}&to=${toTime}&bucket=hourly`
+            `&from=${fromTime}&to=${toTime}&bucket=${bucket}`
         );
-        if (!res.ok) continue;
-        const points: HistoricalPoint[] = (await res.json()).points ?? [];
+        if (!res.ok) throw new Error(`Telemetry request failed (${res.status})`);
+        const points = pointsInHistoryWindow<HistoricalPoint>((await res.json()).points ?? [], window);
         if (points.length > 0) out[v.name] = points;
       } catch {
-        // one variable failing must not sink the whole export
+        failed++;
       }
     }
   });
   await Promise.all(lanes);
+  if (failed > 0 && failed === vars.length) throw new Error("Unable to load telemetry");
   return out;
 }
