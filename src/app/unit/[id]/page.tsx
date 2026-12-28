@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import LiveReadings, { ambientColor } from "@/components/LiveReadings";
 import DiagnosticBadge from "@/components/DiagnosticBadge";
 import DiagnosticHistory from "@/components/DiagnosticHistory";
+import FirmwareBadge from "@/components/FirmwareBadge";
 import HistoryWindowDialog from "@/components/HistoryWindowDialog";
 import { isDiagnosticVariable } from "@/lib/diagnostics";
 import {
@@ -725,6 +726,10 @@ export default function UnitDetailPage() {
                 <div className={`h-2 w-2 rounded-full ${online ? "bg-emerald-400" : "bg-red-400"}`} />
                 <span className="text-sm text-navy-200">{online ? "Online" : "Offline"}</span>
                 <DiagnosticBadge value={snapshot ? (fresh ? snapshot.faultStatus : null) : unit.faultStatus} />
+                {snapshot?.firmware ? (
+                  <FirmwareBadge key={snapshot.firmware.sha256} firmware={snapshot.firmware}
+                    capturedAtMs={snapshot.capturedAtMs} />
+                ) : <span className="text-xs text-navy-400">Firmware unavailable</span>}
               </div>
             </div>
           </div>

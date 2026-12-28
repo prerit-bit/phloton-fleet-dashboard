@@ -5,11 +5,18 @@ export const LIVE_KEY = "phloton_live";
 const MIN_CAPTURE_MS = 1_704_067_200_000;
 const MAX_FUTURE_MS = 30_000;
 
+export interface FirmwareIdentity {
+  version: string;
+  releaseCounter: number;
+  sha256: string;
+}
+
 export interface LiveSnapshot {
   captureId: string;
   capturedAtMs: number;
   pendingRecords: number;
   backfill: boolean;
+  firmware: FirmwareIdentity | null;
   flaskBottom: number | null;
   flaskAverage: number | null;
   ambientTemp: number | null;
@@ -33,6 +40,19 @@ function object(value: unknown): value is Record<string, unknown> {
 
 function reading(value: unknown, sensor: string): number | null {
   return typeof value === "number" && isValidReading(sensor, value) ? value : null;
+}
+
+function firmwareIdentity(value: unknown): FirmwareIdentity | null {
+  if (!object(value) || typeof value.version !== "string" ||
+      typeof value.sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(value.sha256) ||
+      typeof value.release_counter !== "number" || !Number.isInteger(value.release_counter) ||
+      value.release_counter < 1 || value.release_counter > 0xffffffff) return null;
+
+  const parts = /^(\d{1,3})\.(\d{1,3})\.(\d{1,5})(?:\+(\d{1,10}))?$/.exec(value.version);
+  if (!parts || Number(parts[1]) > 0xff || Number(parts[2]) > 0xff ||
+      Number(parts[3]) > 0xffff || (parts[4] !== undefined && Number(parts[4]) > 0xffffffff)) return null;
+
+  return { version: value.version, releaseCounter: value.release_counter, sha256: value.sha256.toLowerCase() };
 }
 
 export function parseLiveValue(value: unknown, now = Date.now()): LiveSnapshot | null {
@@ -60,6 +80,7 @@ export function parseLiveValue(value: unknown, now = Date.now()): LiveSnapshot |
     capturedAtMs: sample.captured_at_ms,
     pendingRecords: sample.pending_records,
     backfill: sample.backfill,
+    firmware: firmwareIdentity(sample.firmware),
     flaskBottom: reading(readings.FlaskDowmTemp, "Flask Down Temperature"),
     flaskAverage: reading(readings.FlaskAvgTemp, "Flask Avg Temperature"),
     ambientTemp: reading(readings.PCBTemp, "Ambient Temperature"),

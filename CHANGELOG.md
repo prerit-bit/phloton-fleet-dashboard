@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-28 - Unit firmware identity
+
+- Show the firmware version and last report time on the unit page, with an expandable release counter and copyable SHA‑256 fingerprint.
+- Read the optional identity from the authorized live snapshot. Accept a newer capture after a rollback and keep readings available for older firmware.
+
 ## 2026-12-28 - Expandable unit charts
 
 - Add independent zoom controls to unit graphs so several charts can remain

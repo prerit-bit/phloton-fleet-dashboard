@@ -4,6 +4,7 @@ import type { UnitSnapshot } from "../src/lib/anedya-config";
 import { applyLiveToFleetUnit, isLiveFresh, latestLive, liveFlaskTemperature, parseLiveValue } from "../src/lib/live-readings";
 
 const now = 1_800_000_000_000;
+const firmware = { version: "3.0.1", release_counter: 4, sha256: "AB".repeat(32) };
 const payload = (changes = {}) => JSON.stringify({
   version: 1,
   capture_id: "0000000000000007:0000000000001388",
@@ -102,4 +103,33 @@ test("rejects malformed, incompatible, and implausible timestamps", () => {
   ]) {
     assert.equal(parseLiveValue(value, now), null);
   }
+});
+
+test("validates firmware metadata independently of the sensor readings", () => {
+  const sample = parseLiveValue(payload({ firmware }), now)!;
+  assert.deepEqual(sample.firmware, { version: "3.0.1", releaseCounter: 4, sha256: "ab".repeat(32) });
+  assert.equal(parseLiveValue(payload(), now)?.firmware, null);
+
+  for (const invalid of [
+    { ...firmware, version: "latest" }, { ...firmware, version: "256.0.1" },
+    { ...firmware, version: "3.0.1+4294967296" }, { ...firmware, release_counter: 0 },
+    { ...firmware, release_counter: "4" }, { ...firmware, release_counter: 0x1_0000_0000 },
+    { ...firmware, sha256: "abc" }, { ...firmware, sha256: "z".repeat(64) },
+  ]) {
+    const usable = parseLiveValue(payload({ firmware: invalid }), now)!;
+    assert.equal(usable.firmware, null);
+    assert.equal(usable.flaskBottom, 5);
+  }
+  const maximum = { ...firmware, version: "255.255.65535+4294967295", release_counter: 0xffffffff };
+  assert.equal(parseLiveValue(payload({ firmware: maximum }), now)?.firmware?.version, maximum.version);
+});
+
+test("a newer capture can report a rolled-back firmware version", () => {
+  const current = parseLiveValue(payload({ firmware }), now)!;
+  const rollback = parseLiveValue(payload({
+    captured_at_ms: now, capture_id: "0000000000000008:0000000000001388",
+    firmware: { ...firmware, version: "3.0.0", release_counter: 3, sha256: "cd".repeat(32) },
+  }), now)!;
+  assert.equal(latestLive(current, rollback)?.firmware?.version, "3.0.0");
+  assert.strictEqual(latestLive(rollback, current), rollback);
 });
