@@ -19,6 +19,7 @@ import {
 import { fetchAllHistoryViaApi } from "@/lib/telemetry-client";
 import { buildCsvFromHistory, downloadFile, generateUnitReport } from "@/lib/export";
 import { sanitizeChartPoints } from "@/lib/sensor-bounds";
+import { isLiveFresh, latestLive, liveFlaskTemperature, type LiveResponse } from "@/lib/live-readings";
 import { getEventVariables, type EventKind, type EventSeries } from "@/lib/events";
 import {
   XAxis,
@@ -261,13 +262,13 @@ export default function UnitDetailPage() {
   const unitNumber = parseInt(params.id as string);
 
   const [unit, setUnit] = useState<UnitSnapshot | null>(null);
-  const [liveReadings, setLiveReadings] = useState<{
+  const [liveReadings, setLiveReadings] = useState<(LiveResponse & {
     unitNumber: number;
-    ambientTemp: number | null;
-    coolingActive: boolean;
-  } | null>(null);
+    nodeId: string;
+  }) | null>(null);
+  const [liveNow, setLiveNow] = useState(Date.now);
   const hasUnitSnapshot = unit?.unitNumber === unitNumber;
-  const isUnitOnline = hasUnitSnapshot && unit.online === true;
+  const nodeId = hasUnitSnapshot ? unit.nodeId : "";
   const [loading, setLoading] = useState(true);
   const [accessDenied, setAccessDenied] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>("24h");
@@ -391,15 +392,14 @@ export default function UnitDetailPage() {
     return () => clearInterval(interval);
   }, [fetchSnapshot]);
 
-  // The legacy snapshot ambientTemp is the heatsink temperature. Fetch the
-  // separately reported ambient temperature and heatsink fan state together,
-  // independently of the selected history window.
+  // Poll the node's current readings independently of the selected history window.
   useEffect(() => {
     setLiveReadings(null);
     if (!hasUnitSnapshot) return;
 
     let request: AbortController | null = null;
     const refreshLiveReadings = async () => {
+      setLiveNow(Date.now());
       request?.abort();
       const controller = new AbortController();
       request = controller;
@@ -409,18 +409,26 @@ export default function UnitDetailPage() {
           signal: controller.signal,
           cache: "no-store",
         });
-        const result = response.ok ? await response.json() : null;
+        if (!response.ok) {
+          if (!controller.signal.aborted && (response.status === 401 || response.status === 403)) {
+            setLiveReadings(null);
+          }
+          return;
+        }
+        const result: LiveResponse = await response.json();
         if (!controller.signal.aborted) {
-          setLiveReadings({
+          setLiveReadings((previous) => ({
+            ...result,
             unitNumber,
-            ambientTemp: typeof result?.ambientTemp === "number" && Number.isFinite(result.ambientTemp)
-              ? result.ambientTemp
-              : null,
-            coolingActive: result?.coolingActive === true,
-          });
+            nodeId,
+            snapshot: latestLive(
+              previous?.nodeId === nodeId && previous.unitNumber === unitNumber ? previous.snapshot : null,
+              result.snapshot,
+            ),
+          }));
         }
       } catch {
-        if (!controller.signal.aborted) setLiveReadings(null);
+        // Keep the last accepted capture. Its age still determines freshness.
       }
     };
 
@@ -430,7 +438,7 @@ export default function UnitDetailPage() {
       clearInterval(timer);
       request?.abort();
     };
-  }, [hasUnitSnapshot, isUnitOnline, unitNumber]);
+  }, [hasUnitSnapshot, nodeId, unitNumber]);
 
   const handleCsvExport = useCallback(async () => {
     if (!unit) return;
@@ -512,7 +520,19 @@ export default function UnitDetailPage() {
     );
   }
 
-  const currentLiveReadings = liveReadings?.unitNumber === unitNumber ? liveReadings : null;
+  const currentLiveReadings = liveReadings?.unitNumber === unitNumber && liveReadings.nodeId === nodeId
+    ? liveReadings : null;
+  const snapshot = currentLiveReadings?.snapshot ?? null;
+  const fresh = snapshot !== null && isLiveFresh(snapshot, liveNow);
+  const online = unit.online === true;
+  const currentAmbient = snapshot
+    ? fresh ? snapshot.ambientTemp : null
+    : currentLiveReadings?.ambientTemp ?? null;
+  const currentUnitReadings = snapshot ? {
+    flaskTemp: fresh ? liveFlaskTemperature(snapshot, unitNumber) : null,
+    batterySoC: fresh ? snapshot.batterySoC : null,
+    batteryVoltage: fresh ? snapshot.batteryVoltage : null,
+  } : unit;
   const rangeLabels: Record<TimeRange, string> = {
     "1h": "1 Hour", "6h": "6 Hours", "12h": "12 Hours", "24h": "24 Hours",
     "7d": "7 Days", "30d": "30 Days", "all": "Lifetime",
@@ -521,7 +541,7 @@ export default function UnitDetailPage() {
   return (
     <div className="space-y-6">
       <div className="unit-hero space-y-6"
-        style={{ "--ambient-color": ambientColor(currentLiveReadings?.ambientTemp ?? null) } as CSSProperties}>
+        style={{ "--ambient-color": ambientColor(currentAmbient) } as CSSProperties}>
         {/* Back + Header + Actions */}
         <div className="unit-hero-header flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-4">
@@ -533,9 +553,9 @@ export default function UnitDetailPage() {
             <div>
               <h1 className="text-2xl font-bold text-navy-800">Phloton Unit {unitNumber}</h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                <div className={`h-2 w-2 rounded-full ${unit.online ? "bg-emerald-400" : "bg-red-400"}`} />
-                <span className="text-sm text-navy-200">{unit.online ? "Online" : "Offline"}</span>
-                <DiagnosticBadge value={unit.faultStatus} />
+                <div className={`h-2 w-2 rounded-full ${online ? "bg-emerald-400" : "bg-red-400"}`} />
+                <span className="text-sm text-navy-200">{online ? "Online" : "Offline"}</span>
+                <DiagnosticBadge value={snapshot ? (fresh ? snapshot.faultStatus : null) : unit.faultStatus} />
               </div>
             </div>
           </div>
@@ -557,10 +577,21 @@ export default function UnitDetailPage() {
 
         <div className="unit-readings-banner">
           <LiveReadings
-            unit={unit}
-            ambientTemp={currentLiveReadings?.ambientTemp ?? null}
-            coolingActive={isUnitOnline && currentLiveReadings?.coolingActive === true}
+            unit={currentUnitReadings}
+            ambientTemp={currentAmbient}
+            coolingActive={online && (snapshot ? fresh && snapshot.coolingActive : currentLiveReadings?.coolingActive === true)}
           />
+          {snapshot && (
+            <p className="mt-2 text-xs text-navy-200">
+              {fresh ? "Captured " : "Stale readings · last captured "}
+              <time dateTime={new Date(snapshot.capturedAtMs).toISOString()}>
+                {new Date(snapshot.capturedAtMs).toLocaleString("en-IN", {
+                  timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "medium",
+                })} IST
+              </time>
+              {fresh && snapshot.backfill && ` · ${snapshot.pendingRecords.toLocaleString("en-IN")} historical samples pending`}
+            </p>
+          )}
         </div>
       </div>
 

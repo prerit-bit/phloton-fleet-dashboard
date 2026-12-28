@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { UnitSnapshot } from "@/lib/anedya-config";
 import { getFleetSnapshotFromSupabase } from "@/lib/supabase-data";
+import { applyLiveToFleetUnit, isLiveFresh, latestLive, type LiveSnapshot } from "@/lib/live-readings";
 import UnitCard from "@/components/UnitCard";
 import FleetStats from "@/components/FleetStats";
 import UnassignedUnits from "@/components/UnassignedUnits";
@@ -14,6 +15,7 @@ import { downloadFile } from "@/lib/export";
 const FleetMap = dynamic(() => import("@/components/FleetMap"), { ssr: false });
 
 const REFRESH_INTERVAL = 30_000; // 30 seconds
+type FleetLiveSnapshots = Record<number, { nodeId: string; snapshot: LiveSnapshot }>;
 
 // Excursion = flask out of 2–8 °C on a unit that reported in the last 24 h
 // (months-old readings from dead units are not live alerts).
@@ -23,10 +25,19 @@ function isTempAlert(u: UnitSnapshot): boolean {
 }
 
 export default function DashboardPage() {
-  const [units, setUnits] = useState<UnitSnapshot[]>([]);
+  const [storedUnits, setStoredUnits] = useState<UnitSnapshot[]>([]);
+  const [liveSnapshots, setLiveSnapshots] = useState<FleetLiveSnapshots>({});
+  const requestId = useRef(0);
   const [loading, setLoading] = useState(true);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [filter, setFilter] = useState<"all" | "online" | "offline" | "alert">("all");
+  const [now, setNow] = useState(Date.now);
+
+  const units = storedUnits.map((unit) => {
+    const live = liveSnapshots[unit.unitNumber];
+    return live && (!unit.nodeId || live.nodeId === unit.nodeId) ?
+      applyLiveToFleetUnit(unit, live.snapshot, now) : unit;
+  });
 
   const handleFleetCsv = useCallback(() => {
     if (units.length === 0) return;
@@ -54,24 +65,62 @@ export default function DashboardPage() {
   }, [units]);
 
   const fetchData = useCallback(async () => {
+    const id = ++requestId.current;
+    setNow(Date.now());
+    let data: UnitSnapshot[];
     try {
-      // Supabase only: RLS scopes this to the units the signed-in user
-      // owns. The direct-Anedya path is intentionally NOT used here — it
-      // would bypass RLS and expose the entire fleet.
-      const data = await getFleetSnapshotFromSupabase();
-      setUnits(data);
+      // Both the stored rows and the server's live overlay are scoped by RLS.
+      data = await getFleetSnapshotFromSupabase();
+      if (id !== requestId.current) return;
+      setStoredUnits(data);
       setLastRefresh(new Date());
     } catch (err) {
       console.error("Failed to fetch fleet data:", err);
+      return;
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
+    }
+
+    if (!data.length) {
+      setLiveSnapshots({});
+      return;
+    }
+    try {
+      const response = await fetch("/api/live-readings?fleet=1", { cache: "no-store" });
+      if (!response.ok) {
+        if (id === requestId.current && (response.status === 401 || response.status === 403)) {
+          setLiveSnapshots({});
+        }
+        return;
+      }
+      const { snapshots }: { snapshots: FleetLiveSnapshots } = await response.json();
+      if (id !== requestId.current) return;
+      setLiveSnapshots((previous) => {
+        const next: FleetLiveSnapshots = {};
+        for (const unit of data) {
+          const incoming = snapshots[unit.unitNumber];
+          const stored = previous[unit.unitNumber];
+          const nodeId = unit.nodeId || incoming?.nodeId || stored?.nodeId;
+          const snapshot = latestLive(
+            stored?.nodeId === nodeId ? stored?.snapshot ?? null : null,
+            incoming?.nodeId === nodeId ? incoming?.snapshot ?? null : null,
+          );
+          if (nodeId && snapshot) next[unit.unitNumber] = { nodeId, snapshot };
+        }
+        return next;
+      });
+    } catch {
+      // Retain the last capture and check its freshness when rendering.
     }
   }, []);
 
   useEffect(() => {
     fetchData();
     const interval = setInterval(fetchData, REFRESH_INTERVAL);
-    return () => clearInterval(interval);
+    return () => {
+      ++requestId.current;
+      clearInterval(interval);
+    };
   }, [fetchData]);
 
   // Filter units
@@ -205,9 +254,11 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filtered.map((unit) => (
-              <UnitCard key={unit.unitNumber} unit={unit} />
-            ))}
+            {filtered.map((unit) => {
+              const live = liveSnapshots[unit.unitNumber];
+              const stale = live && (!unit.nodeId || live.nodeId === unit.nodeId) && !isLiveFresh(live.snapshot, now);
+              return <UnitCard key={unit.unitNumber} unit={unit} staleLive={stale} />;
+            })}
           </div>
         )}
       </div>

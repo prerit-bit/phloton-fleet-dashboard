@@ -39,7 +39,7 @@ function GaugeMini({
   );
 }
 
-export default function UnitCard({ unit }: { unit: UnitSnapshot }) {
+export default function UnitCard({ unit, staleLive }: { unit: UnitSnapshot; staleLive?: boolean }) {
   const statusColor = unit.online
     ? "bg-emerald-400"
     : unit.online === false
@@ -138,6 +138,7 @@ export default function UnitCard({ unit }: { unit: UnitSnapshot }) {
       </div>
 
       {/* Fault indicator */}
+      {staleLive && <p className="mt-2 text-xs text-navy-200">Stale readings</p>}
       {unit.faultStatus !== null && unit.faultStatus !== 0 && (
         <div className="mt-3 rounded-md bg-red-50 px-2 py-1 text-center text-[11px] font-medium text-red-600">
           Fault: {unit.faultStatus}

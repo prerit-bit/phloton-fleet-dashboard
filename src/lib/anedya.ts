@@ -51,7 +51,7 @@ export function getNodesConfig(): Record<string, string> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function apiPost(endpoint: string, body: object): Promise<any> {
+export async function apiPost(endpoint: string, body: object, timeoutMs?: number): Promise<any> {
   // Retry transient failures (network "fetch failed", 429, 5xx) — but
   // cheaply. During a full Anedya endpoint outage every call 500s; heavy
   // retry/backoff × ~150 calls made the snapshot job crawl and starve.
@@ -69,6 +69,7 @@ export async function apiPost(endpoint: string, body: object): Promise<any> {
         },
         body: JSON.stringify(body),
         cache: "no-store",
+        signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
       });
 
       if (res.ok) return res.json();

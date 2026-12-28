@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-28 - Live readings during backfill
+
+- Read each authorized node's `phloton_live` snapshot for fleet cards and
+  the unit banner, with U35's flask temperature sourced from PC4.
+- Show the capture time and sample backlog. Clear unavailable sensor
+  values and mark expired readings stale.
+- Keep the most recent capture across delayed responses and show history
+  using each sample's original timestamp.
+
 ## 2026-12-21 - Diagnostic history and explanations
 
 - Replace the Diagnostic Code graph with a scrollable history list for the

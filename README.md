@@ -82,12 +82,19 @@ The shared unit-detail page at /unit/[id] includes the following changes:
   throughout the cooling pulse, and on mobile the ambient, state of
   charge and voltage readings clear the entire outer halo.
 
-The authenticated /api/live-readings endpoint validates unit ownership
-and obtains ambient temperature and heatsink fan status server-side from
-Anedya. It refreshes alongside the dashboard every 30 seconds. No database
-schema changes are required for this update. The included Outfit and
-Unbounded fonts are distributed with their respective OFL licence files
-in public/fonts.
+The dashboard polls `/api/live-readings` every 30 seconds. The endpoint
+checks unit access before reading the node's `phloton_live` ValueStore key
+from Anedya with the server API key. Fleet cards and the unit banner show
+these captures while historical samples are uploading. The banner shows
+capture time and the reported backlog. Readings go stale after two minutes
+during backfill or twelve minutes during normal operation. Units without
+the key use their existing readings, and charts still query Anedya's
+timestamped history. No database schema or new Anedya variable is required.
+
+Run `npx tsx --test tests/live-readings.test.ts` to check the live payload
+mapping, freshness rules and handling of delayed responses. The included
+Outfit and Unbounded fonts are distributed with their respective OFL
+licence files in `public/fonts`.
 
 See [CHANGELOG.md](CHANGELOG.md) for the release summary. Vercel
 automatically deploys the main branch to the production dashboard.
