@@ -69,6 +69,9 @@ The shared unit-detail page at /unit/[id] includes the following changes:
   charts, event markers and diagnostic history. **Download CSV** and
   **PDF Report** prefill the chart range and allow separate export dates.
   The PDF includes the selected period and opens in the browser print dialog.
+- Use the zoom icon on a unit graph to enlarge or restore its tile. Multiple
+  graphs can stay enlarged. The layout reflows to fit the screen and respects
+  the reduced-motion preference.
 - Variable selector buttons have uniform dimensions and centred labels.
   Selected variables use the highlighted button style.
 - Text contrast, metric spacing and chart layout adapt across mobile,

@@ -241,12 +241,25 @@ body {
   --unit-chart-gap: clamp(0.75rem, 1.2vw, 1.5rem);
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: var(--unit-chart-gap);
 }
 
 .unit-chart-grid > * {
   flex: 1 1 min(100%, max(28rem, calc((100% - var(--unit-chart-gap)) / 2)));
   min-width: 0;
+}
+
+.unit-chart-grid > .unit-chart-expanded {
+  flex-basis: 100%;
+}
+
+.unit-chart-plot {
+  height: 240px;
+}
+
+.unit-chart-expanded .unit-chart-plot {
+  height: clamp(340px, 52vh, 560px);
 }
 
 .unit-variable-grid {
@@ -259,6 +272,10 @@ body {
 @media (min-width: 1800px) {
   .unit-chart-grid > * {
     flex-basis: min(100%, max(26rem, calc((100% - 3 * var(--unit-chart-gap)) / 4)));
+  }
+
+  .unit-chart-grid > .unit-chart-expanded {
+    flex-basis: calc((100% - var(--unit-chart-gap)) / 2);
   }
 }
 

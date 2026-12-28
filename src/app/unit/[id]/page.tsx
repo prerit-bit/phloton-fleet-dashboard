@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, type CSSProperties } from "react";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, type CSSProperties } from "react";
+import { ZoomIn, ZoomOut } from "lucide-react";
 import { useParams } from "next/navigation";
 import LiveReadings, { ambientColor } from "@/components/LiveReadings";
 import DiagnosticBadge from "@/components/DiagnosticBadge";
@@ -106,7 +107,7 @@ function eventStateAt(series: EventSeries[], ts: number) {
   }));
 }
 
-function VariableChart({ name, data, timeRange, color, unitLabel, refLines, fromMs, toMs, events = [] }: {
+function VariableChart({ name, data, timeRange, color, unitLabel, refLines, fromMs, toMs, events = [], expanded, onToggleExpand }: {
   name: string;
   data: { ts: number; fullTime: string; value: number; band?: [number, number] | null }[];
   timeRange: TimeRange;
@@ -116,6 +117,8 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
   fromMs: number;
   toMs: number;
   events?: EventSeries[];
+  expanded: boolean;
+  onToggleExpand: () => void;
 }) {
   // Bands narrower than ~0.4% of the window would be sub-pixel; widen them
   // around their midpoint so a 20-second lid opening is still visible.
@@ -129,105 +132,121 @@ function VariableChart({ name, data, timeRange, color, unitLabel, refLines, from
   const gradientId = `grad-${name.replace(/\s+/g, "-")}`;
 
   return (
-    <div className="rounded-xl border border-navy-100 bg-surface p-5 shadow-sm">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full" style={{ background: color }} />
+    <div className={`rounded-xl border border-navy-100 bg-surface p-5 shadow-sm ${expanded ? "unit-chart-expanded" : ""}`}>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />
           <h3 className="text-sm font-semibold text-navy-800">{name}</h3>
         </div>
-        <span className="text-[10px] text-navy-200">{data.length.toLocaleString()} points</span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-[10px] text-navy-200">{data.length.toLocaleString()} points</span>
+          <button
+            type="button"
+            aria-label={`Enlarge ${name} chart`}
+            aria-pressed={expanded}
+            title={expanded ? "Restore chart size" : "Enlarge chart"}
+            onClick={onToggleExpand}
+            className={`flex h-10 w-10 items-center justify-center rounded-lg border transition-colors focus-visible:outline-teal-500 sm:h-8 sm:w-8 ${expanded
+              ? "border-teal-200 bg-teal-50 text-teal-800"
+              : "border-navy-100 text-navy-200 hover:bg-navy-50 hover:text-navy-800"}`}
+          >
+            {expanded ? <ZoomOut size={16} aria-hidden="true" /> : <ZoomIn size={16} aria-hidden="true" />}
+          </button>
+        </div>
       </div>
-      {data.length > 0 ? (
-        <ResponsiveContainer width="100%" height={240}>
-          <AreaChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
-            <defs>
-              <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.25} />
-                <stop offset="100%" stopColor={color} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--ph-navy-100))" />
-            <XAxis
-              dataKey="ts"
-              type="number"
-              scale="time"
-              domain={[fromMs, toMs]}
-              tickFormatter={(v: number) =>
-                formatChartTime(new Date(v).toISOString(), timeRange, durationMs)
-              }
-              tick={{ fontSize: 9, fill: "rgb(var(--ph-navy-200))" }}
-              interval="preserveStartEnd"
-              angle={needsAngle ? -35 : 0}
-              textAnchor={needsAngle ? "end" : "middle"}
-              height={needsAngle ? 50 : 30}
-            />
-            <YAxis tick={{ fontSize: 10, fill: "rgb(var(--ph-navy-200))" }} domain={["auto", "auto"]} width={45} />
-            <Tooltip
-              content={({ active, payload }: any) => {
-                if (!active || !payload || payload.length === 0) return null;
-                const d = payload[0]?.payload;
-                return (
-                  <div className="rounded-lg border border-navy-100 bg-surface px-3 py-2 shadow-lg min-w-[200px]">
-                    <p className="text-[10px] text-navy-200 mb-0.5">{d?.fullTime}</p>
-                    <p className="text-base font-bold text-navy-800">
-                      {typeof d?.value === "number" ? d.value.toFixed(2) : "--"}
-                      {unitLabel && <span className="ml-1 text-xs font-normal text-navy-200">{unitLabel}</span>}
-                    </p>
-                    {events.length > 0 && typeof d?.ts === "number" && (
-                      <div className="mt-1 flex flex-wrap gap-x-3 text-[10px]">
-                        {eventStateAt(events, d.ts).map(({ s, on }) => (
-                          <span key={s.kind} style={{ color: on ? s.color : "rgb(var(--ph-navy-200))" }}>
-                            {s.label} {on ? s.onLabel : s.offLabel}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              }}
-              cursor={{ stroke: color, strokeWidth: 1, strokeDasharray: "4 4" }}
-            />
-            {events.flatMap((ev) =>
-              ev.intervals.map(([a, b], i) => {
-                const pad = b - a < minW ? (minW - (b - a)) / 2 : 0;
-                return (
-                  <ReferenceArea key={`${ev.kind}-a${i}`}
-                    x1={Math.max(fromMs, a - pad)} x2={Math.min(toMs, b + pad)}
-                    fill={ev.color} fillOpacity={0.13} stroke="none" ifOverflow="hidden" />
-                );
-              })
-            )}
-            {events.flatMap((ev) =>
-              // Edge markers only when they won't turn into a solid wall.
-              ev.transitions.length > 60 ? [] :
-              ev.transitions.map((tr, i) => (
-                <ReferenceLine key={`${ev.kind}-t${i}`} x={tr.t} stroke={ev.color}
-                  strokeWidth={1} strokeDasharray={tr.on ? undefined : "3 3"} ifOverflow="hidden" />
-              ))
-            )}
-            {refLines?.map((rl, i) => (
-              <ReferenceLine key={i} y={rl.y} stroke={rl.color} strokeDasharray="6 3" strokeWidth={1}
-                label={{ value: rl.label, position: "left", fontSize: 9, fill: rl.color }} />
-            ))}
-            {showBand && (
-              <Area
-                type="monotone"
-                dataKey="band"
-                stroke="none"
-                fill={color}
-                fillOpacity={0.12}
-                isAnimationActive={false}
-                activeDot={false}
+      <div className="unit-chart-plot">
+        {data.length > 0 ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+              <defs>
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={color} stopOpacity={0.25} />
+                  <stop offset="100%" stopColor={color} stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgb(var(--ph-navy-100))" />
+              <XAxis
+                dataKey="ts"
+                type="number"
+                scale="time"
+                domain={[fromMs, toMs]}
+                tickFormatter={(v: number) =>
+                  formatChartTime(new Date(v).toISOString(), timeRange, durationMs)
+                }
+                tick={{ fontSize: 9, fill: "rgb(var(--ph-navy-200))" }}
+                interval="preserveStartEnd"
+                angle={needsAngle ? -35 : 0}
+                textAnchor={needsAngle ? "end" : "middle"}
+                height={needsAngle ? 50 : 30}
               />
-            )}
-            <Area type="monotone" dataKey="value" stroke={color} fill={`url(#${gradientId})`}
-              strokeWidth={1.5} dot={false}
-              activeDot={{ r: 4, stroke: color, strokeWidth: 2, fill: "rgb(var(--ph-surface))" }} />
-          </AreaChart>
-        </ResponsiveContainer>
-      ) : (
-        <div className="flex h-[240px] items-center justify-center text-sm text-navy-200">No data available</div>
-      )}
+              <YAxis tick={{ fontSize: 10, fill: "rgb(var(--ph-navy-200))" }} domain={["auto", "auto"]} width={45} />
+              <Tooltip
+                content={({ active, payload }: any) => {
+                  if (!active || !payload || payload.length === 0) return null;
+                  const d = payload[0]?.payload;
+                  return (
+                    <div className="rounded-lg border border-navy-100 bg-surface px-3 py-2 shadow-lg min-w-[200px]">
+                      <p className="text-[10px] text-navy-200 mb-0.5">{d?.fullTime}</p>
+                      <p className="text-base font-bold text-navy-800">
+                        {typeof d?.value === "number" ? d.value.toFixed(2) : "--"}
+                        {unitLabel && <span className="ml-1 text-xs font-normal text-navy-200">{unitLabel}</span>}
+                      </p>
+                      {events.length > 0 && typeof d?.ts === "number" && (
+                        <div className="mt-1 flex flex-wrap gap-x-3 text-[10px]">
+                          {eventStateAt(events, d.ts).map(({ s, on }) => (
+                            <span key={s.kind} style={{ color: on ? s.color : "rgb(var(--ph-navy-200))" }}>
+                              {s.label} {on ? s.onLabel : s.offLabel}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }}
+                cursor={{ stroke: color, strokeWidth: 1, strokeDasharray: "4 4" }}
+              />
+              {events.flatMap((ev) =>
+                ev.intervals.map(([a, b], i) => {
+                  const pad = b - a < minW ? (minW - (b - a)) / 2 : 0;
+                  return (
+                    <ReferenceArea key={`${ev.kind}-a${i}`}
+                      x1={Math.max(fromMs, a - pad)} x2={Math.min(toMs, b + pad)}
+                      fill={ev.color} fillOpacity={0.13} stroke="none" ifOverflow="hidden" />
+                  );
+                })
+              )}
+              {events.flatMap((ev) =>
+                // Edge markers only when they won't turn into a solid wall.
+                ev.transitions.length > 60 ? [] :
+                ev.transitions.map((tr, i) => (
+                  <ReferenceLine key={`${ev.kind}-t${i}`} x={tr.t} stroke={ev.color}
+                    strokeWidth={1} strokeDasharray={tr.on ? undefined : "3 3"} ifOverflow="hidden" />
+                ))
+              )}
+              {refLines?.map((rl, i) => (
+                <ReferenceLine key={i} y={rl.y} stroke={rl.color} strokeDasharray="6 3" strokeWidth={1}
+                  label={{ value: rl.label, position: "left", fontSize: 9, fill: rl.color }} />
+              ))}
+              {showBand && (
+                <Area
+                  type="monotone"
+                  dataKey="band"
+                  stroke="none"
+                  fill={color}
+                  fillOpacity={0.12}
+                  isAnimationActive={false}
+                  activeDot={false}
+                />
+              )}
+              <Area type="monotone" dataKey="value" stroke={color} fill={`url(#${gradientId})`}
+                strokeWidth={1.5} dot={false} isAnimationActive={false}
+                activeDot={{ r: 4, stroke: color, strokeWidth: 2, fill: "rgb(var(--ph-surface))" }} />
+            </AreaChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="flex h-full items-center justify-center text-sm text-navy-200">No data available</div>
+        )}
+      </div>
     </div>
   );
 }
@@ -301,6 +320,9 @@ export default function UnitDetailPage() {
 
   // Variable selection & data
   const [selectedVars, setSelectedVars] = useState<string[]>(DEFAULT_SELECTED);
+  const [expandedCharts, setExpandedCharts] = useState<string[]>([]);
+  const chartGridRef = useRef<HTMLDivElement>(null);
+  const previousChartPositions = useRef<{ tile: Element; bounds: DOMRect }[]>([]);
   const [varData, setVarData] = useState<Record<string, ChartPoint[]>>({});
   const [chartLoading, setChartLoading] = useState(false);
   const [showVarPicker, setShowVarPicker] = useState(false);
@@ -474,6 +496,41 @@ export default function UnitDetailPage() {
       setExporting(null);
     }
   }
+
+  function toggleChartExpansion(name: string) {
+    const grid = chartGridRef.current;
+    previousChartPositions.current = grid && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? Array.from(grid.children, (tile) => ({ tile, bounds: tile.getBoundingClientRect() }))
+      : [];
+    setExpandedCharts((current) =>
+      current.includes(name) ? current.filter((chart) => chart !== name) : [...current, name]
+    );
+  }
+
+  // Let the browser reflow the tiles, then animate each one from its old
+  // position and size. The chart layout itself stays at its final dimensions.
+  useLayoutEffect(() => {
+    const previous = previousChartPositions.current;
+    previousChartPositions.current = [];
+    const animations: Animation[] = [];
+    for (const { tile, bounds } of previous) {
+      if (!tile.isConnected || typeof tile.animate !== "function") continue;
+      const next = tile.getBoundingClientRect();
+      if (!next.width || !next.height || !bounds.width || !bounds.height) continue;
+      const x = bounds.left - next.left;
+      const y = bounds.top - next.top;
+      if (Math.abs(x) + Math.abs(y) + Math.abs(bounds.width - next.width) + Math.abs(bounds.height - next.height) < 1) continue;
+
+      animations.push(tile.animate([
+        { transformOrigin: "top left", transform: `translate(${x}px, ${y}px) scale(${bounds.width / next.width}, ${bounds.height / next.height})` },
+        { transformOrigin: "top left", transform: "none" },
+      ], {
+        duration: 200,
+        easing: "cubic-bezier(0.2, 0.72, 0.3, 1)",
+      }));
+    }
+    return () => animations.forEach((animation) => animation.cancel());
+  }, [expandedCharts]);
 
   const toggleVar = (varName: string) => {
     setSelectedVars((prev) =>
@@ -720,7 +777,7 @@ export default function UnitDetailPage() {
 
       {/* Charts and diagnostic history */}
       {(!chartLoading || selectedVars.some(isDiagnosticVariable)) && (
-        <div className="unit-chart-grid">
+        <div ref={chartGridRef} className="unit-chart-grid">
           {selectedVars.map((varName, idx) => {
             if (isDiagnosticVariable(varName)) {
               const variable = AVAILABLE_VARS.find((v) => v.name === varName);
@@ -755,6 +812,8 @@ export default function UnitDetailPage() {
                 name={variableLabel(varName)}
                 data={chartData}
                 timeRange={timeRange}
+                expanded={expandedCharts.includes(varName)}
+                onToggleExpand={() => toggleChartExpansion(varName)}
                 color={color}
                 unitLabel={VAR_UNITS[varName]}
                 refLines={VAR_REFLINES[varName]}

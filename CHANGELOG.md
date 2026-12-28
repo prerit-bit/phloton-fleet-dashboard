@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-28 - Expandable unit charts
+
+- Add independent zoom controls to unit graphs so several charts can remain
+  enlarged together.
+- Reflow the surrounding tiles with a 200 ms animation and respect
+  reduced-motion preferences.
+- Verified the production build, desktop and mobile layouts, and zoom
+  without additional telemetry requests.
+
 ## 2026-12-28 - Custom telemetry and export periods
 
 - Added IST start and end date-time selectors for unit charts, event markers
