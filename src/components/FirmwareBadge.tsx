@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Copy } from "lucide-react";
+import { Copy } from "lucide-react";
+import UnitBadgePopover from "@/components/UnitBadgePopover";
 import type { FirmwareIdentity } from "@/lib/live-readings";
 
 const reportedTime = new Intl.DateTimeFormat("en-IN", {
@@ -10,10 +11,25 @@ const reportedTime = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
 });
 
-export default function FirmwareBadge({ firmware, capturedAtMs }: {
+type FirmwareBadgeProps = {
   firmware: FirmwareIdentity;
   capturedAtMs: number;
-}) {
+};
+
+export default function FirmwareBadge({ firmware, capturedAtMs }: FirmwareBadgeProps) {
+  return (
+    <UnitBadgePopover
+      badge={<span className="truncate">Firmware v{firmware.version}</span>}
+      tone="border-navy-100 bg-surface text-navy-800"
+      title="Firmware details"
+      closeLabel="Close firmware details"
+    >
+      <FirmwareDetails firmware={firmware} capturedAtMs={capturedAtMs} />
+    </UnitBadgePopover>
+  );
+}
+
+function FirmwareDetails({ firmware, capturedAtMs }: FirmwareBadgeProps) {
   const [copyStatus, setCopyStatus] = useState("");
 
   async function copyFingerprint() {
@@ -26,34 +42,28 @@ export default function FirmwareBadge({ firmware, capturedAtMs }: {
   }
 
   return (
-    <details className="group min-w-0 open:basis-full" onToggle={() => setCopyStatus("")}>
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-navy-100 bg-surface px-2.5 py-1 text-xs font-medium text-navy-800 [&::-webkit-details-marker]:hidden">
-        Firmware v{firmware.version}
-        <ChevronDown size={12} aria-hidden="true" className="group-open:rotate-180" />
-      </summary>
-      <div className="mt-2 max-w-sm space-y-2 rounded-lg border border-navy-100 bg-surface p-3 text-xs text-navy-800">
-        <dl className="space-y-2">
-          <div className="flex flex-wrap justify-between gap-x-4">
-            <dt className="text-navy-400">Release counter</dt>
-            <dd>{firmware.releaseCounter}</dd>
-          </div>
-          <div className="flex flex-wrap justify-between gap-x-4">
-            <dt className="text-navy-400">Last reported</dt>
-            <dd><time dateTime={new Date(capturedAtMs).toISOString()}>{reportedTime.format(capturedAtMs)} IST</time></dd>
-          </div>
-          <div>
-            <dt className="mb-1 text-navy-400">SHA-256 fingerprint</dt>
-            <dd><code className="select-all break-all font-mono">{firmware.sha256}</code></dd>
-          </div>
-        </dl>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={copyFingerprint}
-            className="inline-flex items-center gap-1 rounded-md border border-navy-100 px-2 py-1 hover:bg-navy-50">
-            <Copy size={12} aria-hidden="true" /> Copy fingerprint
-          </button>
-          <span role="status" className="text-navy-400">{copyStatus}</span>
-        </div>
+    <dl className="max-h-[min(60dvh,22rem)] divide-y divide-navy-100 overflow-y-auto text-xs text-navy-800">
+      <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-4 py-3">
+        <dt className="text-navy-200">Release counter</dt>
+        <dd className="font-medium tabular-nums">{firmware.releaseCounter}</dd>
       </div>
-    </details>
+      <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 px-4 py-3">
+        <dt className="text-navy-200">Last reported</dt>
+        <dd><time dateTime={new Date(capturedAtMs).toISOString()}>{reportedTime.format(capturedAtMs)} IST</time></dd>
+      </div>
+      <div className="space-y-2 px-4 py-3">
+        <dt className="text-navy-200">SHA-256 fingerprint</dt>
+        <dd>
+          <code className="block select-all break-all rounded-md bg-navy-50 px-2.5 py-2 font-mono">{firmware.sha256}</code>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button type="button" onClick={copyFingerprint}
+              className="inline-flex items-center gap-1 rounded-md border border-navy-100 px-2.5 py-1.5 font-medium hover:bg-navy-50">
+              <Copy size={12} aria-hidden="true" /> Copy fingerprint
+            </button>
+            <span role="status" className="text-navy-200">{copyStatus}</span>
+          </div>
+        </dd>
+      </div>
+    </dl>
   );
 }

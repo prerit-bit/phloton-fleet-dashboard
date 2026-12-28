@@ -5,7 +5,7 @@
 /* Preserve the ambient hero palette across both dashboard themes. */
 :root,
 .unit-hero,
-.diagnostic-mobile-layer {
+.unit-badge-mobile-layer {
   color-scheme: light;
   --teal: #00C9A7;
   --ph-surface: 255 255 255;
@@ -189,7 +189,7 @@ body {
   border-radius: 0;
 }
 
-.diagnostic-popover {
+.unit-badge-popover {
   position: absolute;
   top: calc(100% + 0.65rem);
   left: 0;
@@ -197,17 +197,17 @@ body {
   width: min(24rem, calc(100vw - 2rem));
 }
 
-.diagnostic-mobile-layer {
+.unit-badge-mobile-layer {
   position: fixed;
   inset: 0;
   z-index: 60;
   background: rgb(0 0 0 / 50%);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  animation: diagnostic-backdrop-in 180ms ease-out;
+  animation: unit-badge-backdrop-in 180ms ease-out;
 }
 
-@keyframes diagnostic-backdrop-in {
+@keyframes unit-badge-backdrop-in {
   from {
     background-color: transparent;
     -webkit-backdrop-filter: blur(0);
@@ -221,13 +221,13 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .diagnostic-mobile-layer {
+  .unit-badge-mobile-layer {
     animation: none;
   }
 }
 
 @media (max-width: 640px) {
-  .diagnostic-popover {
+  .unit-badge-popover {
     position: fixed;
     top: auto;
     bottom: max(0.75rem, env(safe-area-inset-bottom));
