@@ -101,6 +101,7 @@ export function applyLiveToFleetUnit(unit: UnitSnapshot, snapshot: LiveSnapshot,
   const fresh = isLiveFresh(snapshot, now);
   return {
     ...unit,
+    online: fresh ? true : unit.online,
     batterySoC: fresh ? snapshot.batterySoC : null,
     batteryVoltage: fresh ? snapshot.batteryVoltage : null,
     flaskTemp: fresh ? liveFlaskTemperature(snapshot, unit.unitNumber) : null,

@@ -696,7 +696,7 @@ export default function UnitDetailPage() {
     ? liveReadings : null;
   const snapshot = currentLiveReadings?.snapshot ?? null;
   const fresh = snapshot !== null && isLiveFresh(snapshot, liveNow);
-  const online = unit.online === true;
+  const online = fresh || unit.online === true;
   const currentAmbient = snapshot
     ? fresh ? snapshot.ambientTemp : null
     : currentLiveReadings?.ambientTemp ?? null;

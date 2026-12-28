@@ -48,7 +48,6 @@ test("invalid or missing probes clear the latest cards and never fall back to ol
     "BAttery-Voltage": "11.2", HSFANstatus: 99, location: { lat: 99, long: 77 },
   } }), now)!;
   const unit = applyLiveToFleetUnit(legacyUnit, snapshot, now);
-  assert.equal(unit.online, legacyUnit.online);
   assert.equal(unit.flaskTemp, null);
   assert.equal(unit.batterySoC, null);
   assert.equal(unit.batteryVoltage, null);
@@ -56,6 +55,20 @@ test("invalid or missing probes clear the latest cards and never fall back to ol
   assert.equal(unit.location, null);
   assert.equal(snapshot.ambientTemp, null);
   assert.equal(snapshot.coolingActive, false);
+});
+
+test("a fresh capture marks a unit online until it expires, even during backfill", () => {
+  const backfill = parseLiveValue(payload({ pending_records: 10_688 }), now)!;
+  const normal = { ...backfill, pendingRecords: 0, backfill: false };
+
+  for (const [snapshot, maxAge] of [[backfill, 120_000], [normal, 720_000]] as const) {
+    const expiresAt = snapshot.capturedAtMs + maxAge;
+    for (const online of [false, null, true] as const) {
+      const unit = { ...legacyUnit, online };
+      assert.equal(applyLiveToFleetUnit(unit, snapshot, expiresAt - 1).online, true);
+      assert.equal(applyLiveToFleetUnit(unit, snapshot, expiresAt).online, online);
+    }
+  }
 });
 
 test("stale preview data is blanked at the exact refresh age, with the original last-seen time", () => {
